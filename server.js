@@ -85,6 +85,7 @@ app.get("/api/scores/live", async (req, res) => {
 });
 
 
+
 app.get("/api/scores/match/:id", async (req, res) => {
   if (!process.env.GOAL_API_KEY) return res.status(503).json({ error: "Football data API key is not configured." });
   const id = String(req.params.id || "");
@@ -93,16 +94,17 @@ app.get("/api/scores/match/:id", async (req, res) => {
   const cached = goalApiCache.get(key);
   if (cached && Date.now() - cached.savedAt < 45 * 1000) return res.json({ ...cached.payload, cached: true });
   const headers = { Authorization: "Bearer " + process.env.GOAL_API_KEY, Accept: "application/json" };
-  const paths = ["", "/events", "/lineups", "/statistics", "/cards", "/substitutions"];
+  const names = ["fixture","events","lineups","statistics","cards","substitutions","commentary"];
   try {
-    const responses = await Promise.all(paths.map(async suffix => {
+    const responses = await Promise.all(names.map(async name => {
+      const suffix = name === "fixture" ? "" : "/" + name;
       const upstream = await fetch("https://api.goal-api.com/v1/fixtures/" + encodeURIComponent(id) + suffix, { headers, signal: AbortSignal.timeout(15000) });
       const body = await upstream.json().catch(() => ({}));
       if (!upstream.ok || body.success === false) return { ok: false, status: upstream.status, data: null };
       return { ok: true, data: body.data ?? body };
     }));
     if (!responses[0].ok) return res.status(404).json({ error: "Match details are not available from the provider." });
-    const result = { success: true, data: { fixture: responses[0].data, events: responses[1].data, lineups: responses[2].data, statistics: responses[3].data, cards: responses[4].data, substitutions: responses[5].data }, unavailable: paths.slice(1).filter((p,i)=>!responses[i+1].ok) };
+    const result = { success: true, data: Object.fromEntries(names.map((name,i)=>[name,responses[i].data])), unavailable: names.filter((name,i)=>i>0&&!responses[i].ok) };
     goalApiCache.set(key, { savedAt: Date.now(), payload: result });
     res.json(result);
   } catch (err) {
