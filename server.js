@@ -24,6 +24,9 @@ async function initDb() {
       id BIGSERIAL PRIMARY KEY, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_seen_at TIMESTAMPTZ
     );
+    ALTER TABLE members ALTER COLUMN email DROP NOT NULL;
+    ALTER TABLE members ADD COLUMN IF NOT EXISTS phone TEXT;
+    CREATE UNIQUE INDEX IF NOT EXISTS members_phone_unique ON members(phone) WHERE phone IS NOT NULL;
     CREATE TABLE IF NOT EXISTS predictions (
       id BIGSERIAL PRIMARY KEY, sport TEXT NOT NULL, league TEXT, fixture TEXT NOT NULL,
       selection TEXT NOT NULL, odds TEXT, category TEXT NOT NULL DEFAULT 'free',
@@ -80,18 +83,58 @@ app.get("/api/admin/members", requireConfig, requireAdmin, async (req, res) => {
   const { rows } = await pool.query("SELECT id,email,created_at,last_seen_at FROM members ORDER BY created_at DESC LIMIT 500");
   res.json(rows);
 });
-app.post("/api/members/register", requireConfig, async (req, res) => {
-  const email = String(req.body.email || "").trim().toLowerCase();
+function normalizePhone(value) { return String(value || "").replace(/[\\s()-]/g, ""); }
+function requireMember(req, res, next) {
+  const auth = String(req.headers.authorization || "");
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : "";
+  if (!token) return res.status(401).json({ error: "Please sign in to your member account." });
+  try {
+    const payload = jwt.verify(token, process.env.SESSION_SECRET);
+    if (payload.role !== "member" || !payload.memberId) throw new Error("Invalid member");
+    req.member = payload;
+    next();
+  } catch { return res.status(401).json({ error: "Your session has expired. Please sign in again." }); }
+}
+app.post("/api/members/register", requireConfig, loginLimiter, async (req, res) => {
+  const emailInput = String(req.body.email || "").trim().toLowerCase();
+  const phone = normalizePhone(req.body.phone);
+  const email = emailInput || null;
   const password = String(req.body.password || "");
-  if (!/^\S+@\S+\.\S+$/.test(email) || password.length < 8) return res.status(400).json({ error: "Enter a valid email and a password of at least 8 characters." });
+  if ((!email && !phone) || (email && !/^\\S+@\\S+\\.\\S+$/.test(email)) || (phone && !/^\\+?[0-9]{8,15}$/.test(phone)) || password.length < 8) {
+    return res.status(400).json({ error: "Enter a valid email or phone number and a password of at least 8 characters." });
+  }
   try {
     const hash = await require("bcryptjs").hash(password, 12);
-    await pool.query("INSERT INTO members(email,password_hash) VALUES($1,$2)", [email, hash]);
+    await pool.query("INSERT INTO members(email,phone,password_hash) VALUES($1,$2,$3)", [email, phone || null, hash]);
     res.status(201).json({ ok: true, message: "Account created. You can now sign in." });
   } catch (err) {
-    if (err.code === "23505") return res.status(409).json({ error: "An account with this email already exists." });
+    if (err.code === "23505") return res.status(409).json({ error: "That email or phone number is already registered." });
     console.error("Member registration failed", err); res.status(500).json({ error: "Could not create account." });
   }
+});
+app.post("/api/members/login", requireConfig, loginLimiter, async (req, res) => {
+  const identifier = String(req.body.identifier || "").trim();
+  const normalizedEmail = identifier.toLowerCase();
+  const normalizedPhone = normalizePhone(identifier);
+  const { rows } = await pool.query(
+    "SELECT id,email,phone,password_hash FROM members WHERE (email IS NOT NULL AND LOWER(email)=$1) OR (phone IS NOT NULL AND phone=$2) LIMIT 1",
+    [normalizedEmail, normalizedPhone]
+  );
+  const member = rows[0];
+  const valid = member && await require("bcryptjs").compare(String(req.body.password || ""), member.password_hash);
+  if (!valid) return res.status(401).json({ error: "Incorrect email/phone number or password." });
+  await pool.query("UPDATE members SET last_seen_at=NOW() WHERE id=$1", [member.id]);
+  const token = jwt.sign({ memberId: member.id, role: "member", email: member.email || null }, process.env.SESSION_SECRET, { expiresIn: "30d" });
+  res.json({ ok: true, token, member: { id: member.id, email: member.email, phone: member.phone } });
+});
+app.post("/api/members/activity", requireConfig, requireMember, async (req, res) => {
+  await pool.query("UPDATE members SET last_seen_at=NOW() WHERE id=$1", [req.member.memberId]);
+  res.json({ ok: true });
+});
+app.get("/api/members/me", requireConfig, requireMember, async (req, res) => {
+  const { rows } = await pool.query("SELECT id,email,phone,created_at FROM members WHERE id=$1", [req.member.memberId]);
+  if (!rows[0]) return res.status(404).json({ error: "Member account not found." });
+  res.json(rows[0]);
 });
 app.get("/api/admin/predictions", requireConfig, requireAdmin, async (req, res) => {
   const { rows } = await pool.query("SELECT * FROM predictions ORDER BY created_at DESC");
