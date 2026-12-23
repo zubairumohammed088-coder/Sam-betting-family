@@ -86,6 +86,45 @@ app.get("/api/scores/live", async (req, res) => {
 
 
 
+
+// Football league browser endpoints. Provider responses are passed through without inventing data.
+async function goalApiGet(pathname, cacheKey, ttlMs) {
+  const cached = goalApiCache.get(cacheKey);
+  if (cached && Date.now() - cached.savedAt < ttlMs) return { ...cached.payload, cached: true };
+  if (!process.env.GOAL_API_KEY) throw Object.assign(new Error("Football data API key is not configured."), { status: 503 });
+  const upstream = await fetch("https://api.goal-api.com/v1" + pathname, {
+    headers: { Authorization: "Bearer " + process.env.GOAL_API_KEY, Accept: "application/json" },
+    signal: AbortSignal.timeout(15000)
+  });
+  const body = await upstream.json().catch(() => ({}));
+  if (!upstream.ok || body.success === false) {
+    console.error("GOAL API league request failed", pathname, upstream.status, body.error || body.message || "unknown");
+    throw Object.assign(new Error(upstream.status === 401 ? "Football data provider rejected the API key." : "League data is temporarily unavailable."), { status: upstream.status === 404 ? 404 : 503 });
+  }
+  const payload = { success: true, data: body.data ?? body, pagination: body.pagination || null, cached: false };
+  goalApiCache.set(cacheKey, { savedAt: Date.now(), payload });
+  return payload;
+}
+app.get("/api/scores/countries", async (req, res) => {
+  try { res.json(await goalApiGet("/countries", "countries", 60 * 60 * 1000)); }
+  catch (err) { res.status(err.status || 503).json({ error: err.message || "Could not load countries." }); }
+});
+app.get("/api/scores/leagues", async (req, res) => {
+  try { res.json(await goalApiGet("/leagues", "leagues", 60 * 60 * 1000)); }
+  catch (err) { res.status(err.status || 503).json({ error: err.message || "Could not load leagues." }); }
+});
+app.get("/api/scores/league/:id/:section", async (req, res) => {
+  const id = String(req.params.id || "");
+  const section = String(req.params.section || "");
+  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id) || !["fixtures","standings","results"].includes(section)) {
+    return res.status(400).json({ error: "Invalid league request." });
+  }
+  try {
+    const ttl = section === "standings" ? 30 * 60 * 1000 : 10 * 60 * 1000;
+    res.json(await goalApiGet("/leagues/" + encodeURIComponent(id) + "/" + section, "league:" + id + ":" + section, ttl));
+  } catch (err) { res.status(err.status || 503).json({ error: err.message || "Could not load this league." }); }
+});
+
 app.get("/api/scores/match/:id", async (req, res) => {
   if (!process.env.GOAL_API_KEY) return res.status(503).json({ error: "Football data API key is not configured." });
   const id = String(req.params.id || "");
