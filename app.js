@@ -102,9 +102,43 @@ function renderStats(value){
  const rows=matchStatRows(value);if(!rows.length)return '<div class="match-empty-state">Statistics are not available for this match yet. They may appear after kick-off.</div>';
  return '<section class="professional-stats"><h3>Game overview</h3>'+rows.map(r=>{const hn=parseFloat(String(r.home??0).replace("%",""))||0,an=parseFloat(String(r.away??0).replace("%",""))||0,total=hn+an||1;return '<div class="stat-row"><div class="stat-values"><b>'+escapeScore(r.home??"—")+'</b><span>'+escapeScore(r.label)+'</span><b>'+escapeScore(r.away??"—")+'</b></div><div class="stat-bars"><i style="width:'+Math.max(0,Math.min(100,hn/total*100))+'%"></i><i style="width:'+Math.max(0,Math.min(100,an/total*100))+'%"></i></div></div>';}).join("")+'</section>';
 }
-function renderEvents(value){
- const events=unwrapRows(value);if(!events.length)return '<div class="match-empty-state">No goals or match events have been recorded yet.</div>';
- return '<section class="event-timeline">'+events.map(e=>{const minute=firstValue(e,["minute","eventMinute","time.elapsed","time","elapsed","matchMinute"])??"—";const type=firstValue(e,["type","eventType","detail","kind"])||"Match event";const player=firstValue(e,["playerName","lineupPlayer","player.name","player","scorer.name"])||"";const detail=firstValue(e,["assistName","detail","assist.name","comments"])||"";return '<article class="event-item"><time>'+escapeScore(minute)+(String(minute).includes("'")?"":"'")+'</time><div><b>'+escapeScore(type)+'</b><span>'+escapeScore(player)+'</span>'+(detail?'<small>'+escapeScore(detail)+'</small>':"")+'</div></article>';}).join("")+'</section>';
+
+function commentaryRows(value){
+ if(Array.isArray(value))return value;
+ if(!value||typeof value!=="object")return [];
+ for(const key of ["commentary","items","incidents","updates","events","data","timeline"])if(Array.isArray(value[key]))return value[key];
+ if(typeof value.text==="string"||typeof value.commentary==="string"||typeof value.message==="string")return [value];
+ return [];
+}
+function renderEvents(value, commentary){
+ const events=unwrapRows(value);
+ const notes=commentaryRows(commentary);
+ const combined=[
+  ...events.map(e=>({...e,_kind:"event"})),
+  ...notes.map(n=>({...n,_kind:"commentary"}))
+ ];
+ if(!combined.length)return '<div class="match-empty-state">No commentary has been supplied for this match yet. Match updates will appear here when the provider publishes them.</div>';
+ const minuteOf=e=>firstValue(e,["time","minute","eventMinute","matchMinute","elapsed","time.elapsed","elapsedMinute"])??"";
+ const orderMinute=v=>{const n=parseInt(String(v).replace(/[^0-9]/g,""),10);return Number.isFinite(n)?n:9999;};
+ combined.sort((a,b)=>orderMinute(minuteOf(a))-orderMinute(minuteOf(b)));
+ return '<section class="commentary-feed">'+combined.map(e=>{
+  const rawType=String(firstValue(e,["type","eventType","detail","kind","incidentType"])||"").toLowerCase();
+  const homeScorer=firstValue(e,["homeScorer","home.scorer","homePlayer","homeFault"]);
+  const awayScorer=firstValue(e,["awayScorer","away.scorer","awayPlayer","awayFault"]);
+  const scorer=firstValue(e,["playerName","lineupPlayer","player.name","player","scorer.name","name"])||homeScorer||awayScorer||"";
+  const assist=firstValue(e,["homeAssist","awayAssist","assistName","assist.name","assist","secondaryPlayer"]);
+  const score=firstValue(e,["score","result","currentScore"]);
+  const text=firstValue(e,["commentary","text","message","description","content","body","summary"]);
+  const isGoal=rawType.includes("goal")||!!homeScorer||!!awayScorer;
+  const isCard=rawType.includes("card")||rawType.includes("yellow")||rawType.includes("red");
+  const isSub=rawType.includes("substitution")||rawType.includes("sub");
+  const icon=isGoal?"⚽":isCard?(rawType.includes("red")?"🟥":"🟨"):isSub?"🔄":e._kind==="commentary"?"💬":"•";
+  const title=isGoal?"GOAL":isCard?(rawType.includes("red")?"RED CARD":"YELLOW CARD"):isSub?"SUBSTITUTION":firstValue(e,["type","eventType","title","kind"])||"MATCH UPDATE";
+  const detail=text||firstValue(e,["detail","comments","reason","assistText"])||"";
+  const minute=minuteOf(e)||"—";
+  const team=firstValue(e,["teamName","team.name","team","side"])|| (homeScorer?"Home":awayScorer?"Away":"");
+  return '<article class="commentary-item '+(isGoal?"is-goal":"")+'"><time>'+escapeScore(minute)+(String(minute).includes("'")?"":"'")+'</time><div class="commentary-icon">'+icon+'</div><div class="commentary-copy"><b>'+escapeScore(title)+'</b>'+(scorer?'<strong>'+escapeScore(scorer)+'</strong>':"")+(assist?'<span>Assist: '+escapeScore(assist)+'</span>':"")+(team?'<small>'+escapeScore(team)+'</small>':"")+(detail?'<p>'+escapeScore(detail)+'</p>':"")+(score?'<em>Score: '+escapeScore(score)+'</em>':"")+'</div></article>';
+ }).join("")+'</section>';
 }
 function renderLineups(value){
  const home=value?.home||value?.data?.home||null, away=value?.away||value?.data?.away||null;
@@ -128,7 +162,7 @@ function renderCards(value){
 function showMatchTab(tab){
  activeMatchTab=tab;document.querySelectorAll("[data-match-tab]").forEach(b=>b.classList.toggle("active",b.dataset.matchTab===tab));
  if(!currentMatchData)return;const d=currentMatchData;
- const renderers={events:()=>'<h3>Match timeline</h3>'+renderEvents(d.events),lineups:()=>'<h3>Starting XI & formation</h3>'+renderLineups(d.lineups),statistics:()=>renderStats(d.statistics),cards:()=>renderCards({cards:d.cards,substitutions:d.substitutions})};
+ const renderers={events:()=>'<h3>Commentary & match events</h3>'+renderEvents(d.events,d.commentary),lineups:()=>'<h3>Starting XI & formation</h3>'+renderLineups(d.lineups),statistics:()=>renderStats(d.statistics),cards:()=>renderCards({cards:d.cards,substitutions:d.substitutions})};
  matchContent.innerHTML=(renderers[tab]||renderers.events)();
 }
 async function openMatchDetails(id){
