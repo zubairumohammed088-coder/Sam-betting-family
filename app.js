@@ -29,7 +29,7 @@ const viewTabs=document.querySelectorAll(".view-tab");viewTabs.forEach(tab=>tab.
 document.querySelector("#score-filter").addEventListener("click",()=>{const panel=document.querySelector("#score-filter-panel");panel.hidden=!panel.hidden;});
 document.querySelector("#live-filter").addEventListener("click",event=>{const b=event.currentTarget;const on=b.getAttribute("aria-pressed")!=="true";b.setAttribute("aria-pressed",String(on));b.classList.toggle("active",on);});
 let scoreDay=new Date();function updateScoreDate(){const now=new Date();document.querySelector("#score-date").textContent=scoreDay.toDateString()===now.toDateString()?"Today":scoreDay.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});}
-document.querySelector("#date-prev").addEventListener("click",()=>{scoreDay.setDate(scoreDay.getDate()-1);updateScoreDate();});document.querySelector("#date-next").addEventListener("click",()=>{scoreDay.setDate(scoreDay.getDate()+1);updateScoreDate();});updateScoreDate();
+updateScoreDate();
 
 const scoreDateInput=()=>scoreDay.toISOString().slice(0,10);
 const scoreList=document.querySelector("#score-games");
