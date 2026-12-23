@@ -61,10 +61,33 @@ function requireAdmin(req, res, next) {
 }
 app.get("/healthz", (req, res) => res.json({ ok: true, configured: missing.length === 0 }));
 const goalApiCache = new Map();
+app.get("/api/scores/live", async (req, res) => {
+  if (!process.env.GOAL_API_KEY) return res.status(503).json({ error: "Football data API key is not configured yet." });
+  try {
+    const cached = goalApiCache.get("live");
+    if (cached && Date.now() - cached.savedAt < 60 * 1000) return res.json({ ...cached.payload, cached: true });
+    const upstream = await fetch("https://api.goal-api.com/v1/fixtures/live", {
+      headers: { Authorization: "Bearer " + process.env.GOAL_API_KEY, Accept: "application/json" },
+      signal: AbortSignal.timeout(15000)
+    });
+    const payload = await upstream.json();
+    if (!upstream.ok || payload.success === false) {
+      console.error("GOAL API live request failed", upstream.status, payload.error || payload.message || "unknown");
+      return res.status(503).json({ error: upstream.status === 401 ? "GOAL API rejected the key. Check the Render environment variable." : "Live football data is temporarily unavailable." });
+    }
+    const result = { success: true, data: Array.isArray(payload.data) ? payload.data : [], cached: false };
+    goalApiCache.set("live", { savedAt: Date.now(), payload: result });
+    res.json(result);
+  } catch (err) {
+    console.error("GOAL API live connection failed", err.message);
+    res.status(503).json({ error: "Could not reach the live football data provider." });
+  }
+});
+
 app.get("/api/scores/fixtures", async (req, res) => {
   if (!process.env.GOAL_API_KEY) return res.status(503).json({ error: "Football data API key is not configured yet." });
   const date = String(req.query.date || new Date().toISOString().slice(0,10));
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: "Date must be YYYY-MM-DD." });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: "Date must be YYYY-MM-DD." });
   const cached = goalApiCache.get(date);
   if (cached && Date.now() - cached.savedAt < 15 * 60 * 1000) return res.json({ ...cached.payload, cached: true });
   try {
