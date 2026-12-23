@@ -30,3 +30,40 @@ document.querySelector("#score-filter").addEventListener("click",()=>{const pane
 document.querySelector("#live-filter").addEventListener("click",event=>{const b=event.currentTarget;const on=b.getAttribute("aria-pressed")!=="true";b.setAttribute("aria-pressed",String(on));b.classList.toggle("active",on);});
 let scoreDay=new Date();function updateScoreDate(){const now=new Date();document.querySelector("#score-date").textContent=scoreDay.toDateString()===now.toDateString()?"Today":scoreDay.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});}
 document.querySelector("#date-prev").addEventListener("click",()=>{scoreDay.setDate(scoreDay.getDate()-1);updateScoreDate();});document.querySelector("#date-next").addEventListener("click",()=>{scoreDay.setDate(scoreDay.getDate()+1);updateScoreDate();});updateScoreDate();
+
+const scoreDateInput=()=>scoreDay.toISOString().slice(0,10);
+const scoreList=document.querySelector("#score-games");
+const scoreNotice=document.querySelector("#score-notice");
+const favouriteIds=new Set();
+let loadedFixtures=[];
+function fixtureValue(item,...keys){for(const key of keys){const value=key.split(".").reduce((o,k)=>o&&o[k],item);if(value!==undefined&&value!==null&&value!=="")return value;}return "";}
+function isLiveFixture(f){const status=String(fixtureValue(f,"matchStatus","status","match_status")).toLowerCase();return ["live","1h","2h","ht","extra time","penalties","first_half","second_half","in_play"].some(v=>status.includes(v))||String(fixtureValue(f,"matchPeriod")).match(/FIRST_HALF|SECOND_HALF|EXTRA_TIME|PENALTIES/);}
+function renderFixtures(){
+ const liveOnly=document.querySelector("#live-filter").getAttribute("aria-pressed")==="true";
+ const favOnly=document.querySelector("#only-favourites").checked;
+ const hideFinished=document.querySelector("#hide-finished").checked;
+ let rows=loadedFixtures.filter(f=>!liveOnly||isLiveFixture(f)).filter(f=>!favOnly||favouriteIds.has(String(f.id||f.fixtureId))).filter(f=>!hideFinished||!["finished","ft","full_time"].includes(String(fixtureValue(f,"matchStatus","status")).toLowerCase()));
+ if(!rows.length){scoreList.innerHTML='<div class="score-empty"><div class="score-empty-icon">⚽</div><h3>No matches to show</h3><p>There are no fixtures matching these filters for this date.</p></div>';return;}
+ const groups=new Map();
+ rows.forEach(f=>{const league=fixtureValue(f,"leagueName","league.name","league","competitionName")||"Other matches";if(!groups.has(league))groups.set(league,[]);groups.get(league).push(f);});
+ scoreList.innerHTML=[...groups.entries()].map(([league,items])=>'<section class="score-league"><div class="score-league-heading"><b>'+escapeScore(league)+'</b><span>'+items.length+' matches</span></div>'+items.map(f=>{
+ const id=String(f.id||f.fixtureId||"");const home=fixtureValue(f,"homeTeamName","homeTeam.name","home_team.name","home");const away=fixtureValue(f,"awayTeamName","awayTeam.name","away_team.name","away");const hs=fixtureValue(f,"homeTeamScore","homeScore","goals.home","score.home");const as=fixtureValue(f,"awayTeamScore","awayScore","goals.away","score.away");const status=fixtureValue(f,"matchStatus","status","matchMinute","matchElapsed")||"Scheduled";const live=isLiveFixture(f);const kickoff=fixtureValue(f,"matchTime","kickoffTime");const homeLogo=fixtureValue(f,"homeTeamLogo","homeTeam.logo","homeLogo");const awayLogo=fixtureValue(f,"awayTeamLogo","awayTeam.logo","awayLogo");
+ return '<article class="score-match"><div class="score-match-time '+(live?'is-live':'')+'">'+escapeScore(live?(fixtureValue(f,"matchMinute","matchElapsed")||status):(kickoff||status))+'</div><div class="score-teams"><div class="score-team">'+(homeLogo?'<img src="'+escapeAttr(homeLogo)+'" alt="">':'<i>⚽</i>')+'<span>'+escapeScore(home||"Home team")+'</span></div><div class="score-team">'+(awayLogo?'<img src="'+escapeAttr(awayLogo)+'" alt="">':'<i>⚽</i>')+'<span>'+escapeScore(away||"Away team")+'</span></div></div><div class="score-numbers"><b>'+(hs!==""?escapeScore(hs):"–")+'</b><b>'+(as!==""?escapeScore(as):"–")+'</b></div><button class="score-fav '+(favouriteIds.has(id)?'selected':'')+'" data-fav="'+escapeAttr(id)+'" aria-label="Favourite match">☆</button></article>';
+ }).join("")+'</section>').join("");
+ scoreList.querySelectorAll("[data-fav]").forEach(button=>button.addEventListener("click",()=>{const id=button.dataset.fav;if(favouriteIds.has(id))favouriteIds.delete(id);else favouriteIds.add(id);renderFixtures();}));
+}
+function escapeScore(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function escapeAttr(value){return escapeScore(value);}
+async function loadFixtures(){
+ scoreNotice.querySelector("b").textContent="Loading football fixtures…";
+ scoreNotice.querySelector("span").textContent="Fetching the selected date.";
+ try{const response=await fetch("/api/scores/fixtures?date="+scoreDateInput());const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not load fixtures.");loadedFixtures=Array.isArray(result.data)?result.data:[];scoreNotice.querySelector("b").textContent=result.cached?"Football fixtures":"Football data connected";scoreNotice.querySelector("span").textContent=result.cached?"Showing recently cached fixtures to protect the free API request allowance.":"Scores and fixtures are supplied by GOAL API. Data refresh is limited to protect the free plan.";renderFixtures();}
+ catch(error){scoreNotice.querySelector("b").textContent="Football data unavailable";scoreNotice.querySelector("span").textContent=error.message;scoreList.innerHTML='<div class="score-empty"><h3>Could not load matches</h3><p>Please try again later.</p></div>';}
+}
+document.querySelector("#date-prev").addEventListener("click",()=>{scoreDay.setDate(scoreDay.getDate()-1);updateScoreDate();loadFixtures();});
+document.querySelector("#date-next").addEventListener("click",()=>{scoreDay.setDate(scoreDay.getDate()+1);updateScoreDate();loadFixtures();});
+document.querySelector("#live-filter").addEventListener("click",()=>renderFixtures());
+document.querySelector("#hide-finished").addEventListener("change",renderFixtures);
+document.querySelector("#only-favourites").addEventListener("change",renderFixtures);
+loadFixtures();
+setInterval(()=>{if(document.visibilityState==="visible")loadFixtures();},15*60*1000);
