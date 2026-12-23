@@ -67,7 +67,8 @@ async function loadLiveFixtures(){
  try{const response=await fetch("/api/scores/live");const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not load live matches.");loadedFixtures=Array.isArray(result.data)?result.data:[];scoreNotice.querySelector("b").textContent="Live football scores";scoreNotice.querySelector("span").textContent=loadedFixtures.length? "Live scores supplied by GOAL API." : "No football matches are live right now.";renderFixtures();}
  catch(error){scoreNotice.querySelector("b").textContent="Live scores unavailable";scoreNotice.querySelector("span").textContent=error.message;scoreList.innerHTML='<div class="score-empty"><h3>Could not load live scores</h3><p>Please try again later.</p></div>';}
 }
-\ndocument.querySelector("#date-prev").addEventListener("click",()=>{scoreDay.setDate(scoreDay.getDate()-1);updateScoreDate();loadFixtures();});
+
+document.querySelector("#date-prev").addEventListener("click",()=>{scoreDay.setDate(scoreDay.getDate()-1);updateScoreDate();loadFixtures();});
 document.querySelector("#date-next").addEventListener("click",()=>{scoreDay.setDate(scoreDay.getDate()+1);updateScoreDate();loadFixtures();});
 document.querySelector("#live-filter").addEventListener("click",()=>{if(document.querySelector("#live-filter").getAttribute("aria-pressed")==="true")loadLiveFixtures();else loadFixtures();});
 document.querySelector("#hide-finished").addEventListener("change",renderFixtures);
