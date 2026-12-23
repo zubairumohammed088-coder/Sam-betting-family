@@ -21,27 +21,20 @@
     </nav>
   </header>
   <main>
-    <section class="hero" id="home">
-      <div class="hero-copy">
-        <p class="eyebrow"><span></span> THE FAMILY THAT KNOWS THE GAME</p>
-        <h1>More than predictions.<br><em>It's a community.</em></h1>
-        <p class="hero-text">Follow match updates, explore football analysis and connect with the Sam Betting Family community.</p>
-        <div class="hero-actions"><a class="button primary" href="#predictions">Explore predictions</a><a class="button secondary" href="#live">View match centre</a></div>
-        <p class="notice">18+ only. Predictions are opinions, not guarantees. Bet responsibly.</p>
+    <section class="score-app" id="live">
+      <div class="score-topline"><span class="score-brand">SBF <b>LIVE CENTRE</b></span><span class="score-status"><i></i> MATCH CENTRE</span></div>
+      <div class="score-sports" role="tablist" aria-label="Sports">
+        <button class="sport-tab active" data-sport="football">⚽ <span>Football</span></button><button class="sport-tab" data-sport="basketball">🏀 <span>Basketball</span></button><button class="sport-tab" data-sport="tennis">🎾 <span>Tennis</span></button><button class="sport-tab" data-sport="more">••• <span>More</span></button>
       </div>
-      <div class="hero-panel">
-        <div class="panel-top"><span class="live-dot"></span> MATCH CENTRE <span class="demo-tag">PREVIEW DATA</span></div>
-        <div class="match"><div><small>ENGLISH PREMIER LEAGUE</small><b>Arsenal <span>vs</span> Chelsea</b></div><strong>— : —</strong></div>
-        <div class="match"><div><small>SPANISH LA LIGA</small><b>Barcelona <span>vs</span> Sevilla</b></div><strong>— : —</strong></div>
-        <div class="match"><div><small>ITALIAN SERIE A</small><b>Inter <span>vs</span> Napoli</b></div><strong>— : —</strong></div>
-        <p class="panel-foot">Sample fixtures for design preview. Live sports data connection is not active yet.</p>
-      </div>
+      <div class="score-view-switch"><button class="view-tab active" data-view="games">GAMES</button><button class="view-tab" data-view="leagues">LEAGUES</button></div>
+      <div class="score-controls"><button class="score-pill" id="score-filter">☷ Filter</button><button class="score-pill live-filter" id="live-filter" aria-pressed="false">Live <i></i></button><div class="date-control"><button id="date-prev" aria-label="Previous day">‹</button><strong id="score-date">Today</strong><button id="date-next" aria-label="Next day">›</button></div></div>
+      <div class="score-filter-panel" id="score-filter-panel" hidden><label><input type="checkbox" id="hide-finished"> Hide finished matches</label><label><input type="checkbox" id="only-favourites"> Favourites only</label></div>
+      <div class="score-notice"><b>Live scores connection pending</b><span>Match scores and goal alerts will appear here after the sports data provider is connected. No sample scores are presented as live results.</span></div>
+      <div class="score-empty" id="score-games"><div class="score-empty-icon">⚽</div><h3>Match centre</h3><p>Fixtures, live scores and match events will show here.</p></div>
+      <div class="league-empty" id="score-leagues" hidden><h3>Leagues</h3><p>Browse competitions here once the sports data feed is connected.</p></div>
+      <div class="score-bottom-nav"><a class="selected" href="#live">⚽<span>Scores</span></a><a href="#predictions">☆<span>Predictions</span></a><a href="#winners">♨<span>Winners</span></a><a href="#join">♙<span>Account</span></a></div>
     </section>
     <section class="ticker"><span>⚡ MATCH ANALYSIS</span><span>◆ COMMUNITY</span><span>⚽ FOOTBALL</span><span>◆ RESPONSIBLE PLAY</span></section>
-    <section class="section" id="live">
-      <div class="section-heading"><div><p class="eyebrow">STAY IN THE GAME</p><h2>Sports match centre</h2></div><span class="coming">API INTEGRATION NEXT</span></div>
-      <div class="sport-grid"><article class="sport-card"><span>⚽</span><h3>Football</h3><p>Fixtures, scores and match information.</p></article><article class="sport-card"><span>🏀</span><h3>Basketball</h3><p>Follow games and key updates.</p></article><article class="sport-card"><span>🎾</span><h3>Tennis</h3><p>Track tournaments and match results.</p></article></div>
-    </section>
     <section class="section dark-section" id="predictions">
       <div class="section-heading"><div><p class="eyebrow">THE INSIGHT HUB</p><h2>Predictions & analysis</h2></div><span class="coming">DEMO CONTENT</span></div>
       <div class="prediction-grid"><article class="prediction-card"><div class="card-label">FREE PREDICTIONS</div><h3>Daily match analysis</h3><p>Clear selections with reasoning and match context.</p><span class="locked">Predictions will appear here</span></article><article class="prediction-card vip"><div class="card-label">VIP COMMUNITY</div><h3>Premium insights</h3><p>Member-only analysis and curated selections.</p><span class="locked">VIP access setup coming soon</span></article></div>
