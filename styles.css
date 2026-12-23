@@ -92,3 +92,26 @@
 .commentary-copy>em{font-style:normal;font-size:12px;font-weight:800;color:#0875bd}
 .commentary-item.is-goal{border-left:4px solid #f47721;background:linear-gradient(100deg,#fff8f1,#fff 55%)}
 .commentary-item.is-goal .commentary-copy>b{color:#e56b18}
+
+/* Match statistics hierarchy */
+.professional-stats{display:flex;flex-direction:column;gap:18px}
+.professional-stats>h3{text-align:center;margin:4px 0 0}
+.stats-team-labels{display:flex;justify-content:space-between;align-items:center;color:#667386;font-size:12px;font-weight:800;margin:0 4px}
+.stats-team-labels span{color:#f47721}
+.stat-group{background:#fff;border:1px solid #e6eaf0;border-radius:16px;padding:14px 13px}
+.stat-group h4{margin:0 0 12px;color:#0875bd;font-size:13px;letter-spacing:.4px}
+.stat-row{padding:9px 0;border-bottom:1px solid #edf0f4}
+.stat-row:last-child{border-bottom:0}
+.stat-values{display:grid;grid-template-columns:48px minmax(0,1fr) 48px;gap:8px;align-items:center}
+.stat-values b:first-child{text-align:left}.stat-values b:last-child{text-align:right}
+.stat-values span{text-align:center;font-size:12px;color:#424c59;font-weight:650}
+.stat-bars{display:flex;gap:3px;height:5px;margin-top:8px}
+.stat-bars i{display:block;height:5px;border-radius:5px;background:#0875bd}
+.stat-bars i:first-child{background:#f47721}
+.lineup-team{margin-bottom:18px}
+.lineup-team>header{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:12px}
+.lineup-team>header span{font-size:12px;color:#687383}
+.lineup-pitch{min-height:420px}
+.pitch-formation{min-height:390px}
+.pitch-player{max-width:25%;min-width:0}
+.pitch-player b{overflow-wrap:anywhere}
