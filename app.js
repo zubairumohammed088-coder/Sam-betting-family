@@ -111,8 +111,8 @@ function commentaryRows(value){
  return [];
 }
 function renderEvents(value, commentary){
- const events=unwrapRows(value);
- const notes=commentaryRows(commentary);
+ const events=unwrapRows(value?.events||value?.data||value);
+ const notes=commentaryRows(commentary?.commentary||commentary?.data||commentary);
  const combined=[
   ...events.map(e=>({...e,_kind:"event"})),
   ...notes.map(n=>({...n,_kind:"commentary"}))
@@ -127,7 +127,6 @@ function renderEvents(value, commentary){
   const awayScorer=firstValue(e,["awayScorer","away.scorer","awayPlayer","awayFault"]);
   const scorer=firstValue(e,["playerName","lineupPlayer","player.name","player","scorer.name","name"])||homeScorer||awayScorer||"";
   const assist=firstValue(e,["homeAssist","awayAssist","assistName","assist.name","assist","secondaryPlayer"]);
-  const score=firstValue(e,["score","result","currentScore"]);
   const text=firstValue(e,["commentary","text","message","description","content","body","summary"]);
   const isGoal=rawType.includes("goal")||!!homeScorer||!!awayScorer;
   const isCard=rawType.includes("card")||rawType.includes("yellow")||rawType.includes("red");
@@ -137,7 +136,7 @@ function renderEvents(value, commentary){
   const detail=text||firstValue(e,["detail","comments","reason","assistText"])||"";
   const minute=minuteOf(e)||"—";
   const team=firstValue(e,["teamName","team.name","team","side"])|| (homeScorer?"Home":awayScorer?"Away":"");
-  return '<article class="commentary-item '+(isGoal?"is-goal":"")+'"><time>'+escapeScore(minute)+(String(minute).includes("'")?"":"'")+'</time><div class="commentary-icon">'+icon+'</div><div class="commentary-copy"><b>'+escapeScore(title)+'</b>'+(scorer?'<strong>'+escapeScore(scorer)+'</strong>':"")+(assist?'<span>Assist: '+escapeScore(assist)+'</span>':"")+(team?'<small>'+escapeScore(team)+'</small>':"")+(detail?'<p>'+escapeScore(detail)+'</p>':"")+(score?'<em>Score: '+escapeScore(score)+'</em>':"")+'</div></article>';
+  return '<article class="commentary-item '+(isGoal?"is-goal":"")+'"><time>'+escapeScore(minute)+(String(minute).includes("'")?"":"'")+'</time><div class="commentary-icon">'+icon+'</div><div class="commentary-copy"><b>'+escapeScore(title)+'</b>'+(scorer?'<strong>'+escapeScore(scorer)+'</strong>':"")+(assist?'<span>Assist: '+escapeScore(assist)+'</span>':"")+(team?'<small>'+escapeScore(team)+'</small>':"")+(detail?'<p>'+escapeScore(detail)+'</p>':"")+'</div></article>';
  }).join("")+'</section>';
 }
 function renderLineups(value){
