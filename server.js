@@ -62,10 +62,10 @@ app.post("/api/admin/login", requireConfig, loginLimiter, async (req, res) => {
     return res.status(401).json({ error: "Invalid email or password" });
   }
   const token = jwt.sign({ email }, process.env.SESSION_SECRET, { expiresIn: "8h" });
-  res.cookie("sbf_admin", token, { httpOnly: true, secure: true, sameSite: "strict", maxAge: 8 * 60 * 60 * 1000 });
+  res.cookie("sbf_admin", token, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 8 * 60 * 60 * 1000 });
   res.json({ ok: true, email });
 });
-app.post("/api/admin/logout", (req, res) => { res.clearCookie("sbf_admin", { httpOnly: true, secure: true, sameSite: "strict" }); res.json({ ok: true }); });
+app.post("/api/admin/logout", (req, res) => { res.clearCookie("sbf_admin", { httpOnly: true, secure: true, sameSite: "lax", path: "/" }); res.json({ ok: true }); });
 app.get("/api/admin/me", requireConfig, requireAdmin, (req, res) => res.json({ email: req.admin.email }));
 app.get("/api/admin/predictions", requireConfig, requireAdmin, async (req, res) => {
   const { rows } = await pool.query("SELECT * FROM predictions ORDER BY created_at DESC");
