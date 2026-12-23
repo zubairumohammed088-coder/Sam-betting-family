@@ -20,6 +20,10 @@ app.use(express.static(path.join(__dirname)));
 
 async function initDb() {
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS members (
+      id BIGSERIAL PRIMARY KEY, email TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), last_seen_at TIMESTAMPTZ
+    );
     CREATE TABLE IF NOT EXISTS predictions (
       id BIGSERIAL PRIMARY KEY, sport TEXT NOT NULL, league TEXT, fixture TEXT NOT NULL,
       selection TEXT NOT NULL, odds TEXT, category TEXT NOT NULL DEFAULT 'free',
@@ -68,6 +72,27 @@ app.post("/api/admin/login", requireConfig, loginLimiter, async (req, res) => {
 });
 app.post("/api/admin/logout", (req, res) => { res.clearCookie("sbf_admin", { httpOnly: true, secure: true, sameSite: "lax", path: "/" }); res.json({ ok: true }); });
 app.get("/api/admin/me", requireConfig, requireAdmin, (req, res) => res.json({ email: req.admin.email }));
+app.get("/api/admin/member-stats", requireConfig, requireAdmin, async (req, res) => {
+  const { rows } = await pool.query("SELECT COUNT(*)::int AS total_users, COUNT(*) FILTER (WHERE last_seen_at >= NOW() - INTERVAL '5 minutes')::int AS active_users FROM members");
+  res.json(rows[0]);
+});
+app.get("/api/admin/members", requireConfig, requireAdmin, async (req, res) => {
+  const { rows } = await pool.query("SELECT id,email,created_at,last_seen_at FROM members ORDER BY created_at DESC LIMIT 500");
+  res.json(rows);
+});
+app.post("/api/members/register", requireConfig, async (req, res) => {
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const password = String(req.body.password || "");
+  if (!/^\S+@\S+\.\S+$/.test(email) || password.length < 8) return res.status(400).json({ error: "Enter a valid email and a password of at least 8 characters." });
+  try {
+    const hash = await require("bcryptjs").hash(password, 12);
+    await pool.query("INSERT INTO members(email,password_hash) VALUES($1,$2)", [email, hash]);
+    res.status(201).json({ ok: true, message: "Account created. You can now sign in." });
+  } catch (err) {
+    if (err.code === "23505") return res.status(409).json({ error: "An account with this email already exists." });
+    console.error("Member registration failed", err); res.status(500).json({ error: "Could not create account." });
+  }
+});
 app.get("/api/admin/predictions", requireConfig, requireAdmin, async (req, res) => {
   const { rows } = await pool.query("SELECT * FROM predictions ORDER BY created_at DESC");
   res.json(rows);
