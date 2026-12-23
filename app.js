@@ -182,50 +182,43 @@ function renderEvents(value, commentary){
  }).join("")+'</section>';
 }
 
+
 function renderLineups(value,fixture){
  const root=value?.data||value||{};
- const fixtureHomeId=String(fixture?.homeTeamId??fixture?.homeTeam?.id??"");
  const homeName=firstValue(fixture||{},["homeTeamName","homeTeam.name"])||"Home";
  const awayName=firstValue(fixture||{},["awayTeamName","awayTeam.name"])||"Away";
- const candidates=[];
- const seen=new Set();
- const walk=(node,depth=0)=>{
-  if(!node||typeof node!=="object"||depth>5||seen.has(node))return;
-  seen.add(node);
-  if(Array.isArray(node)){
-   if(node.length&&node.every(x=>x&&typeof x==="object"&&(x.lineupPlayer||x.playerId||x.playerName)))candidates.push({kind:"players",players:node});
-   node.forEach(x=>walk(x,depth+1));return;
-  }
-  if(Array.isArray(node.startingLineups)||Array.isArray(node.startXI)||Array.isArray(node.lineups)){
-   candidates.push({kind:"team",team:node,players:node.startingLineups||node.startXI||node.lineups});
-  }
-  for(const [key,child] of Object.entries(node)){
-   if(["startingLineups","startXI","lineups","substitutes","bench"].includes(key)&&Array.isArray(child)){
-    if(key==="startingLineups"||key==="startXI"||key==="lineups")candidates.push({kind:"players",players:child,parent:node});
-   }else if(child&&typeof child==="object")walk(child,depth+1);
-  }
- };
- walk(root);
- const teamEntries=candidates.filter(x=>x.kind==="team");
- if(teamEntries.length>=2){
-  const unique=[];const keys=new Set();
-  teamEntries.forEach(x=>{const k=String(x.team.teamId??x.team.id??x.team.teamName??x.team.name??JSON.stringify(x.players));if(!keys.has(k)){keys.add(k);unique.push(x);}});
-  if(unique.length>=2)return unique.slice(0,2).map((x,i)=>renderLineupTeam(x.team.teamName||x.team.name||(i===0?homeName:awayName),x.team.formation||x.team.teamFormation,x.players,x.team.substitutes||x.team.bench||[])).join("");
+ const homeId=String(firstValue(fixture||{},["homeTeamId","homeTeam.id"])??"");
+ const awayId=String(firstValue(fixture||{},["awayTeamId","awayTeam.id"])??"");
+ const home=root.home||root.homeTeam||root.teams?.home||{};
+ const away=root.away||root.awayTeam||root.teams?.away||{};
+ const homePlayers=home.startingLineups||home.startXI||home.lineups||root.homeStartingLineups||root.homeLineups||[];
+ const awayPlayers=away.startingLineups||away.startXI||away.lineups||root.awayStartingLineups||root.awayLineups||[];
+ if(homePlayers.length||awayPlayers.length){
+  return renderLineupTeam(homeName,root.homeFormation||home.formation||home.teamFormation,homePlayers,home.substitutes||home.bench||root.homeSubstitutes||[])+
+   renderLineupTeam(awayName,root.awayFormation||away.formation||away.teamFormation,awayPlayers,away.substitutes||away.bench||root.awaySubstitutes||[]);
  }
- let flat=[];
- for(const c of candidates){if(c.kind==="players"){flat=c.players;break;}}
- if(!flat.length&&Array.isArray(root))flat=root;
- if(flat.length){
-  const teamKey=p=>String(p.teamId??p.team?.id??p.teamName??p.team?.name??"unknown");
-  const groups=new Map();flat.forEach(p=>{const k=teamKey(p);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(p);});
-  const subs=Array.isArray(root.substitutes)?root.substitutes:Array.isArray(root.bench)?root.bench:[];
-  const keys=[...groups.keys()];
-  if(keys.length>=2)return keys.slice(0,2).map((key,index)=>{const players=groups.get(key),sample=players[0]||{};const isHome=fixtureHomeId?key===fixtureHomeId:index===0;const name=sample.teamName||sample.team?.name||(isHome?homeName:awayName);return renderLineupTeam(name,sample.formation||"",players,subs.filter(p=>teamKey(p)===key));}).join("");
+ const starters=Array.isArray(root.startingLineups)?root.startingLineups:Array.isArray(root.startXI)?root.startXI:Array.isArray(root.lineups)?root.lineups:[];
+ const bench=Array.isArray(root.substitutes)?root.substitutes:Array.isArray(root.bench)?root.bench:[];
+ if(starters.length){
+  const sideOf=p=>String(p.teamSide??p.side??p.homeAway??p.location??p.teamType??"").toLowerCase();
+  const teamOf=p=>String(p.teamId??p.team?.id??p.teamName??p.team?.name??"");
+  const homeRows=starters.filter(p=>["home","h","1","local"].includes(sideOf(p))||(homeId&&teamOf(p)===homeId));
+  const awayRows=starters.filter(p=>["away","a","2","visitor"].includes(sideOf(p))||(awayId&&teamOf(p)===awayId));
+  const homeBench=bench.filter(p=>["home","h","1","local"].includes(sideOf(p))||(homeId&&teamOf(p)===homeId));
+  const awayBench=bench.filter(p=>["away","a","2","visitor"].includes(sideOf(p))||(awayId&&teamOf(p)===awayId));
+  if(homeRows.length||awayRows.length){
+   return renderLineupTeam(homeName,root.homeFormation,homeRows,homeBench)+renderLineupTeam(awayName,root.awayFormation,awayRows,awayBench);
+  }
+  const ids=[...new Set(starters.map(teamOf).filter(Boolean))];
+  if(ids.length===2){
+   const first=starters.filter(p=>teamOf(p)===ids[0]),second=starters.filter(p=>teamOf(p)===ids[1]);
+   const firstIsHome=homeId?ids[0]===homeId:true;
+   return firstIsHome
+    ?renderLineupTeam(homeName,root.homeFormation,first,bench.filter(p=>teamOf(p)===ids[0]))+renderLineupTeam(awayName,root.awayFormation,second,bench.filter(p=>teamOf(p)===ids[1]))
+    :renderLineupTeam(homeName,root.homeFormation,second,bench.filter(p=>teamOf(p)===ids[1]))+renderLineupTeam(awayName,root.awayFormation,first,bench.filter(p=>teamOf(p)===ids[0]));
+  }
  }
- const home=root.home||root.homeTeam||root.teams?.home;
- const away=root.away||root.awayTeam||root.teams?.away;
- if(home||away)return renderLineupTeam(homeName,root.homeFormation||home?.formation,home?.startingLineups||home?.startXI||home?.lineups||[],home?.substitutes||home?.bench||[])+renderLineupTeam(awayName,root.awayFormation||away?.formation,away?.startingLineups||away?.startXI||away?.lineups||[],away?.substitutes||away?.bench||[]);
- return '<div class="match-empty-state"><b>Confirmed lineups are not available for this match.</b><p>We checked the provider response but could not find two official team sheets. No placeholder players will be shown.</p></div>';
+ return '<div class="match-empty-state"><b>Confirmed lineups are not available for this match.</b><p>GOAL API has not supplied two identifiable team sheets for this fixture yet. We will not guess the players or split one team across both sides.</p></div>';
 }
 function renderLineupTeam(name,formation,starters,subs){
  starters=Array.isArray(starters)?starters:[];subs=Array.isArray(subs)?subs:[];
