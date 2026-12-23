@@ -100,16 +100,17 @@ function renderEvents(value){
  const events=unwrapRows(value);if(!events.length)return '<div class="match-empty-state">No goals or match events have been recorded yet.</div>';
  return '<section class="event-timeline">'+events.map(e=>{const minute=firstValue(e,["minute","eventMinute","time.elapsed","time","elapsed","matchMinute"])??"—";const type=firstValue(e,["type","eventType","detail","kind"])||"Match event";const player=firstValue(e,["playerName","lineupPlayer","player.name","player","scorer.name"])||"";const detail=firstValue(e,["assistName","detail","assist.name","comments"])||"";return '<article class="event-item"><time>'+escapeScore(minute)+(String(minute).includes("'")?"":"'")+'</time><div><b>'+escapeScore(type)+'</b><span>'+escapeScore(player)+'</span>'+(detail?'<small>'+escapeScore(detail)+'</small>':"")+'</div></article>';}).join("")+'</section>';
 }
+
 function renderLineups(value){
- let players=unwrapRows(value);if(!players.length)return '<div class="match-empty-state">Lineups are usually published around one hour before kick-off. They have not been announced for this match yet.</div>';
+ const startRows=Array.isArray(value?.startingLineups)?value.startingLineups:unwrapRows(value);
+ const benchRows=Array.isArray(value?.substitutes)?value.substitutes:(Array.isArray(value?.bench)?value.bench:[]);
+ if(!startRows.length)return '<div class="match-empty-state">Lineups are usually published around one hour before kick-off. They have not been announced for this match yet.</div>';
  const teamGroups=new Map();
- players.forEach(p=>{const teamId=String(firstValue(p,["teamId","team.id","teamName"])||"team");if(!teamGroups.has(teamId))teamGroups.set(teamId,[]);teamGroups.get(teamId).push(p);});
- const groups=[...teamGroups.values()];
- return groups.map(teamPlayers=>{
-  const first=teamPlayers[0];const teamName=firstValue(first,["teamName","team.name","teamId"])||"Team";
-  const starters=teamPlayers.filter(p=>firstValue(p,["lineupType","type","role"])?.toString().toLowerCase().includes("sub")!==true && firstValue(p,["lineupPosition","position"])!==null);
-  const bench=teamPlayers.filter(p=>!starters.includes(p));
-  starters.sort((a,b)=>(Number(firstValue(a,["lineupPosition","position"])||99)-Number(firstValue(b,["lineupPosition","position"])||99)));
+ startRows.forEach(p=>{const teamId=String(firstValue(p,["teamId","team.id","teamName"])||"team");if(!teamGroups.has(teamId))teamGroups.set(teamId,[]);teamGroups.get(teamId).push(p);});
+ return [...teamGroups.entries()].map(([teamId,starters])=>{
+  const first=starters[0];const teamName=firstValue(first,["teamName","team.name"])||"Team";
+  starters.sort((a,b)=>Number(firstValue(a,["lineupPosition","position"])||99)-Number(firstValue(b,["lineupPosition","position"])||99));
+  const bench=benchRows.filter(p=>String(firstValue(p,["teamId","team.id","teamName"])||"team")===teamId);
   const formation=firstValue(first,["formation","teamFormation"])||"";
   return '<section class="lineup-team"><header><b>'+escapeScore(teamName)+'</b><span>'+escapeScore(formation)+'</span></header><div class="lineup-pitch"><div class="pitch-half"></div><div class="pitch-circle"></div><div class="pitch-players">'+starters.map(p=>'<div class="pitch-player">'+(firstValue(p,["playerImage","photo","image"])?'<img src="'+escapeAttr(firstValue(p,["playerImage","photo","image"]))+'" alt="">':'')+'<span>'+(firstValue(p,["lineupNumber","shirtNumber","number"])??"•")+'</span><b>'+escapeScore(firstValue(p,["lineupPlayer","playerName","player.name","name"])||"Player")+'</b></div>').join("")+'</div></div><h4>Substitutes</h4><div class="sub-list">'+(bench.length?bench.map(p=>'<span>'+escapeScore(firstValue(p,["lineupNumber","shirtNumber","number"])??"")+' '+escapeScore(firstValue(p,["lineupPlayer","playerName","player.name","name"])||"Player")+'</span>').join(""):'<small>Bench not published</small>')+'</div></section>';
  }).join("");
