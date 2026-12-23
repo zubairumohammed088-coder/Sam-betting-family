@@ -29,8 +29,8 @@
       <div class="score-view-switch"><button class="view-tab active" data-view="games">GAMES</button><button class="view-tab" data-view="leagues">LEAGUES</button></div>
       <div class="score-controls"><button class="score-pill" id="score-filter">☷ Filter</button><button class="score-pill live-filter" id="live-filter" aria-pressed="false">Live <i></i></button><div class="date-control"><button id="date-prev" aria-label="Previous day">‹</button><strong id="score-date">Today</strong><button id="date-next" aria-label="Next day">›</button></div></div>
       <div class="score-filter-panel" id="score-filter-panel" hidden><label><input type="checkbox" id="hide-finished"> Hide finished matches</label><label><input type="checkbox" id="only-favourites"> Favourites only</label></div>
-      <div class="score-notice"><b>Live scores connection pending</b><span>Match scores and goal alerts will appear here after the sports data provider is connected. No sample scores are presented as live results.</span></div>
-      <div class="score-empty" id="score-games"><div class="score-empty-icon">⚽</div><h3>Match centre</h3><p>Fixtures, live scores and match events will show here.</p></div>
+      <div class="score-notice" id="score-notice"><b>Connecting live football data…</b><span>Loading fixtures from the football data provider.</span></div>
+      <div class="score-games-list" id="score-games"></div>
       <div class="league-empty" id="score-leagues" hidden><h3>Leagues</h3><p>Browse competitions here once the sports data feed is connected.</p></div>
       <div class="score-bottom-nav"><a class="selected" href="#live">⚽<span>Scores</span></a><a href="#predictions">☆<span>Predictions</span></a><a href="#winners">♨<span>Winners</span></a><a href="#join">♙<span>Account</span></a></div>
     </section>
