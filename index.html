@@ -31,7 +31,13 @@
       <div class="score-filter-panel" id="score-filter-panel" hidden><label><input type="checkbox" id="hide-finished"> Hide finished matches</label><label><input type="checkbox" id="only-favourites"> Favourites only</label></div>
       <div class="score-notice" id="score-notice"><b>Connecting live football data…</b><span>Loading fixtures from the football data provider.</span></div>
       <div class="score-games-list" id="score-games"></div>
-      <div class="league-empty" id="score-leagues" hidden><h3>Leagues</h3><p>Browse competitions here once the sports data feed is connected.</p></div>
+      <div class="league-browser" id="score-leagues" hidden>
+        <div class="league-browser-head"><div><h3>Football leagues</h3><p>Browse real competitions and their fixtures, results and tables.</p></div><span class="league-live-label">GOAL API DATA</span></div>
+        <label class="league-search-wrap"><span>⌕</span><input id="league-search" type="search" placeholder="Search leagues or countries..." autocomplete="off"></label>
+        <div class="league-browser-layout"><aside class="league-list-panel"><div class="league-list-title">COMPETITIONS <span id="league-count"></span></div><div id="league-list"><div class="league-loading">Loading competitions…</div></div></aside>
+          <section class="league-detail-panel" id="league-detail"><div class="league-select-empty"><div>🏆</div><h3>Choose a league</h3><p>Select a competition to view its fixtures, results and league table.</p></div></section>
+        </div>
+      </div>
       <div class="score-bottom-nav"><a class="selected" href="#live">⚽<span>Scores</span></a><a href="#predictions">☆<span>Predictions</span></a><a href="#winners">♨<span>Winners</span></a><a href="#join">♙<span>Account</span></a></div>
     </section>
     <section class="ticker"><span>⚡ MATCH ANALYSIS</span><span>◆ COMMUNITY</span><span>⚽ FOOTBALL</span><span>◆ RESPONSIBLE PLAY</span></section>
