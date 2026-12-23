@@ -87,6 +87,7 @@ function asArray(value){if(Array.isArray(value))return value;if(value&&typeof va
 function getTeams(f){return {home:firstValue(f,["homeTeamName","homeTeam.name","home_team.name","home.name"])||"Home",away:firstValue(f,["awayTeamName","awayTeam.name","away_team.name","away.name"])||"Away"};}
 
 
+function asArray(value){return Array.isArray(value)?value:[];}
 function unwrapRows(value){
  if(Array.isArray(value))return value;
  if(!value||typeof value!=="object")return [];
@@ -121,7 +122,7 @@ function renderLineups(value){
  return renderTeam(home,"Home",value.homeFormation)+renderTeam(away,"Away",value.awayFormation);
 }
 function renderCards(value){
- const cards=asArray(value?.cards||value);const subs=asArray(value?.substitutions||value?.subs);
+ const cards=unwrapRows(value?.cards||[]);const subs=unwrapRows(value?.substitutions||[]);
  return '<section class="match-event-columns"><div><h3>Cards</h3>'+(cards.length?cards.map(e=>'<p class="compact-event"><i class="'+(String(firstValue(e,["card","type","detail"])).toLowerCase().includes("red")?"red":"yellow")+'"></i>'+escapeScore(firstValue(e,["player.name","playerName","player"])||"Player")+' <small>'+escapeScore(firstValue(e,["minute","time"])??"")+'’</small></p>').join(""):'<p class="match-muted">No cards published.</p>')+'</div><div><h3>Substitutions</h3>'+(subs.length?subs.map(e=>'<p class="compact-event">↕ '+escapeScore(firstValue(e,["playerOut.name","out.name","playerOff","player.name"])||"Player")+' <small>'+escapeScore(firstValue(e,["minute","time"])??"")+'’</small></p>').join(""):'<p class="match-muted">No substitutions published.</p>')+'</div></section>';
 }
 function showMatchTab(tab){
