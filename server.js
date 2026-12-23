@@ -60,6 +60,32 @@ function requireAdmin(req, res, next) {
   } catch { return res.status(401).json({ error: "Session expired. Please sign in again." }); }
 }
 app.get("/healthz", (req, res) => res.json({ ok: true, configured: missing.length === 0 }));
+const goalApiCache = new Map();
+app.get("/api/scores/fixtures", async (req, res) => {
+  if (!process.env.GOAL_API_KEY) return res.status(503).json({ error: "Football data API key is not configured yet." });
+  const date = String(req.query.date || new Date().toISOString().slice(0,10));
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: "Date must be YYYY-MM-DD." });
+  const cached = goalApiCache.get(date);
+  if (cached && Date.now() - cached.savedAt < 15 * 60 * 1000) return res.json({ ...cached.payload, cached: true });
+  try {
+    const upstream = await fetch("https://api.goal-api.com/v1/fixtures/date/" + encodeURIComponent(date), {
+      headers: { Authorization: "Bearer " + process.env.GOAL_API_KEY, Accept: "application/json" },
+      signal: AbortSignal.timeout(15000)
+    });
+    const payload = await upstream.json();
+    if (!upstream.ok || payload.success === false) {
+      console.error("GOAL API request failed", upstream.status, payload.error || payload.message || "unknown");
+      return res.status(upstream.status === 401 ? 502 : 503).json({ error: upstream.status === 401 ? "Football data API rejected the key. Check the GOAL_API_KEY setting." : "Football data is temporarily unavailable." });
+    }
+    const result = { success: true, data: Array.isArray(payload.data) ? payload.data : [], cached: false };
+    goalApiCache.set(date, { savedAt: Date.now(), payload: result });
+    res.json(result);
+  } catch (err) {
+    console.error("GOAL API connection failed", err.message);
+    res.status(503).json({ error: "Could not reach the football data provider. Please try again later." });
+  }
+});
+
 app.post("/api/admin/login", requireConfig, loginLimiter, async (req, res) => {
   const email = String(req.body.email || "").trim().toLowerCase();
   const password = String(req.body.password || "");
