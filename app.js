@@ -95,6 +95,7 @@ function unwrapRows(value){
  return [];
 }
 
+
 function matchStatRows(value){
  const source=value?.data||value;
  const match=source?.match||source?.statistics?.match||source?.stats?.match||source;
@@ -104,38 +105,44 @@ function matchStatRows(value){
   if(input&&typeof input==="object")return Object.entries(input).map(([type,v])=>v&&typeof v==="object"?{type,...v}:{type,home:v,away:null});
   return [];
  };
+ const allowed=new Set([
+  "ball possession","possession","total shots","shots on target","shots off target","blocked shots",
+  "big chances","shots inside box","shots outside box","hit woodwork","corner kicks","corners",
+  "offsides","fouls","yellow cards","red cards","goalkeeper saves","saves","total passes",
+  "accurate passes","pass accuracy","key passes","crosses","tackles","interceptions",
+  "clearances","duels won","aerial duels won"
+ ]);
  return toRows(full).map(r=>({
-  label:r.type||r.name||r.label||r.statistic||"Statistic",
+  label:r.type||r.name||r.label||r.statistic||"",
   home:r.home??r.homeValue??r.value?.home??r.team1??null,
   away:r.away??r.awayValue??r.value?.away??r.team2??null
- })).filter(r=>r.home!==null||r.away!==null);
+ })).filter(r=>{
+  const key=String(r.label).toLowerCase().replace(/[_-]/g," ").trim();
+  return allowed.has(key)&&(r.home!==null||r.away!==null);
+ });
 }
 function renderStats(value){
  const rows=matchStatRows(value);
- if(!rows.length)return '<div class="match-empty-state"><b>Match statistics are not available yet.</b><p>The provider has not supplied a full-time stat line for this fixture. Try again after the match has started.</p></div>';
+ if(!rows.length)return '<div class="match-empty-state"><b>Match statistics are not available for this fixture.</b><p>The provider has not supplied supported match statistics. We will not fill missing values with false 0–0 figures.</p></div>';
  const sections=[
   {title:"Possession",keys:["ball possession","possession"]},
   {title:"Attacking",keys:["total shots","shots on target","shots off target","blocked shots","big chances","shots inside box","shots outside box","hit woodwork"]},
-  {title:"Passing",keys:["total passes","passes","pass accuracy","accurate passes","key passes","crosses"]},
+  {title:"Passing",keys:["total passes","accurate passes","pass accuracy","key passes","crosses"]},
   {title:"Set pieces & discipline",keys:["corner kicks","corners","offsides","fouls","yellow cards","red cards"]},
-  {title:"Defending",keys:["goalkeeper saves","saves","tackles","interceptions","clearances","blocks"]}
+  {title:"Defending",keys:["goalkeeper saves","saves","tackles","interceptions","clearances","duels won","aerial duels won"]}
  ];
  const norm=s=>String(s||"").toLowerCase().replace(/[_-]/g," ").trim();
- const used=new Set();
  const renderRow=r=>{
-  used.add(r);
   const numeric=v=>{const n=parseFloat(String(v??"").replace("%",""));return Number.isFinite(n)?Math.max(0,n):0;};
   const h=numeric(r.home),a=numeric(r.away),sum=h+a||1;
   const hp=Math.max(0,Math.min(100,h/sum*100)),ap=Math.max(0,Math.min(100,a/sum*100));
   return '<div class="stat-row"><div class="stat-values"><b>'+escapeScore(r.home??"—")+'</b><span>'+escapeScore(r.label)+'</span><b>'+escapeScore(r.away??"—")+'</b></div><div class="stat-bars"><i style="width:'+hp+'%"></i><i style="width:'+ap+'%"></i></div></div>';
  };
- let html='<section class="professional-stats"><h3>Full-time match statistics</h3><p class="stats-team-labels">Home <span>VS</span> Away</p>';
+ let html='<section class="professional-stats"><h3>Match statistics</h3><p class="stats-team-labels">Home <span>VS</span> Away</p>';
  for(const section of sections){
-  const matched=rows.filter(r=>section.keys.some(k=>norm(r.label).includes(k))&&!used.has(r));
+  const matched=rows.filter(r=>section.keys.includes(norm(r.label)));
   if(matched.length)html+='<section class="stat-group"><h4>'+section.title+'</h4>'+matched.map(renderRow).join("")+'</section>';
  }
- const other=rows.filter(r=>!used.has(r));
- if(other.length)html+='<section class="stat-group"><h4>Other match statistics</h4>'+other.map(renderRow).join("")+'</section>';
  return html+'</section>';
 }
 function commentaryRows(value){
