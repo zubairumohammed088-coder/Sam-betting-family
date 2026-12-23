@@ -81,25 +81,41 @@ const matchContent=document.querySelector("#match-detail-content");
 const matchScore=document.querySelector("#match-detail-score");
 let currentMatchData=null;
 let activeMatchTab="events";
-function prettyKey(key){return String(key).replace(/([A-Z])/g," $1").replace(/[_-]/g," ").replace(/\\b\\w/g,c=>c.toUpperCase());}
-function matchValue(obj,...keys){return fixtureValue(obj,...keys);}
-function renderMatchNode(value){
- if(value===null||value===undefined||value==="")return '<span class="match-muted">Not available</span>';
- if(Array.isArray(value)){if(!value.length)return '<p class="match-muted">No data published yet.</p>';return '<div class="match-data-list">'+value.map(item=>'<article class="match-data-card">'+renderMatchNode(item)+'</article>').join("")+'</div>';}
- if(typeof value==="object"){const entries=Object.entries(value).filter(([k,v])=>!["id","apiId","fixtureId","playerId","teamId"].includes(k)&&v!==null&&v!==""&&typeof v!=="object");const nested=Object.entries(value).filter(([k,v])=>v&&typeof v==="object");return '<div class="match-data-grid">'+entries.map(([k,v])=>'<div class="match-data-field"><small>'+escapeScore(prettyKey(k))+'</small><b>'+escapeScore(v)+'</b></div>').join("")+nested.map(([k,v])=>'<section class="match-nested"><h4>'+escapeScore(prettyKey(k))+'</h4>'+renderMatchNode(v)+'</section>').join("")+'</div>';}
- return '<span>'+escapeScore(value)+'</span>';
+
+function firstValue(obj,keys){for(const k of keys){const v=k.split(".").reduce((o,p)=>o&&o[p],obj);if(v!==undefined&&v!==null&&v!=="")return v;}return null;}
+function asArray(value){if(Array.isArray(value))return value;if(value&&typeof value==="object")return Object.values(value);return [];}
+function getTeams(f){return {home:firstValue(f,["homeTeamName","homeTeam.name","home_team.name","home.name"])||"Home",away:firstValue(f,["awayTeamName","awayTeam.name","away_team.name","away.name"])||"Away"};}
+function matchStatRows(value){
+ const data=asArray(value?.statistics||value?.stats||value);
+ return data.map(row=>{const label=firstValue(row,["type","name","label","statistic"]);let h=firstValue(row,["home","homeValue","home.value","team1","value.home"]);let a=firstValue(row,["away","awayValue","away.value","team2","value.away"]);if((h===null||a===null)&&Array.isArray(row.values)){h=row.values[0]?.value??row.values[0];a=row.values[1]?.value??row.values[1];}return {label:label||"Statistic",home:h,away:a};}).filter(x=>x.home!==null||x.away!==null);
+}
+function renderStats(value){
+ const rows=matchStatRows(value);if(!rows.length)return '<div class="match-empty-state">Match statistics have not been published by the data provider yet.</div>';
+ return '<section class="professional-stats"><h3>Game overview</h3>'+rows.map(r=>{const hn=parseFloat(String(r.home).replace("%",""))||0,an=parseFloat(String(r.away).replace("%",""))||0,total=hn+an||1;return '<div class="stat-row"><div class="stat-values"><b>'+escapeScore(r.home??"—")+'</b><span>'+escapeScore(r.label)+'</span><b>'+escapeScore(r.away??"—")+'</b></div><div class="stat-bars"><i style="width:'+Math.max(0,Math.min(100,hn/total*100))+'%"></i><i style="width:'+Math.max(0,Math.min(100,an/total*100))+'%"></i></div></div>';}).join("")+'</section>';
+}
+function renderEvents(value){
+ const events=asArray(value?.events||value?.items||value);if(!events.length)return '<div class="match-empty-state">No match events have been published yet.</div>';
+ return '<section class="event-timeline">'+events.map(e=>{const minute=firstValue(e,["minute","time.elapsed","time","elapsed","matchMinute"])??"—";const type=firstValue(e,["type","eventType","detail","kind"])||"Match event";const player=firstValue(e,["player.name","playerName","player","scorer.name"])||"";const detail=firstValue(e,["detail","assist.name","assistName","comments"])||"";return '<article class="event-item"><time>'+escapeScore(minute)+(String(minute).includes("'")?"":"'")+'</time><div><b>'+escapeScore(type)+'</b><span>'+escapeScore(player)+'</span>'+(detail?'<small>'+escapeScore(detail)+'</small>':"")+'</div></article>';}).join("")+'</section>';
+}
+function renderLineups(value){
+ const teams=asArray(value?.lineups||value?.teams||value);if(!teams.length)return '<div class="match-empty-state">Lineups are usually published shortly before kick-off. They are not available yet.</div>';
+ const normalized=teams.map(t=>({name:firstValue(t,["team.name","teamName","name"])||"Team",formation:firstValue(t,["formation","coach.name"])||"",start:asArray(firstValue(t,["startXI","startingXI","starting","players.startXI","players"])),subs:asArray(firstValue(t,["substitutes","subs","bench"]))}));
+ return normalized.map(t=>'<section class="lineup-team"><header><b>'+escapeScore(t.name)+'</b><span>'+escapeScore(t.formation)+'</span></header><div class="lineup-pitch"><div class="pitch-half"></div><div class="pitch-circle"></div><div class="pitch-players">'+t.start.map(p=>'<div class="pitch-player"><span>'+(firstValue(p,["number","shirtNumber","shirt_number"])??"•")+'</span><b>'+escapeScore(firstValue(p,["player.name","name","playerName"])||"Player")+'</b></div>').join("")+'</div></div><h4>Substitutes</h4><div class="sub-list">'+(t.subs.length?t.subs.map(p=>'<span>'+escapeScore(firstValue(p,["number","shirtNumber"])??"")+' '+escapeScore(firstValue(p,["player.name","name","playerName"])||"Player")+'</span>').join(""):'<small>Not published</small>')+'</div></section>').join("");
+}
+function renderCards(value){
+ const cards=asArray(value?.cards||value);const subs=asArray(value?.substitutions||value?.subs);
+ return '<section class="match-event-columns"><div><h3>Cards</h3>'+(cards.length?cards.map(e=>'<p class="compact-event"><i class="'+(String(firstValue(e,["card","type","detail"])).toLowerCase().includes("red")?"red":"yellow")+'"></i>'+escapeScore(firstValue(e,["player.name","playerName","player"])||"Player")+' <small>'+escapeScore(firstValue(e,["minute","time"])??"")+'’</small></p>').join(""):'<p class="match-muted">No cards published.</p>')+'</div><div><h3>Substitutions</h3>'+(subs.length?subs.map(e=>'<p class="compact-event">↕ '+escapeScore(firstValue(e,["playerOut.name","out.name","playerOff","player.name"])||"Player")+' <small>'+escapeScore(firstValue(e,["minute","time"])??"")+'’</small></p>').join(""):'<p class="match-muted">No substitutions published.</p>')+'</div></section>';
 }
 function showMatchTab(tab){
  activeMatchTab=tab;document.querySelectorAll("[data-match-tab]").forEach(b=>b.classList.toggle("active",b.dataset.matchTab===tab));
- if(!currentMatchData)return;
- const d=currentMatchData;
- const sections={events:["Match timeline",d.events],lineups:["Starting lineups & substitutes",d.lineups],statistics:["Match statistics",d.statistics],cards:["Cards and substitutions",{cards:d.cards,substitutions:d.substitutions}]};
- const [title,data]=sections[tab];matchContent.innerHTML='<h3>'+title+'</h3>'+renderMatchNode(data);
+ if(!currentMatchData)return;const d=currentMatchData;
+ const renderers={events:()=>'<h3>Match timeline</h3>'+renderEvents(d.events),lineups:()=>'<h3>Starting XI & formation</h3>'+renderLineups(d.lineups),statistics:()=>renderStats(d.statistics),cards:()=>renderCards({cards:d.cards,substitutions:d.substitutions})};
+ matchContent.innerHTML=(renderers[tab]||renderers.events)();
 }
 async function openMatchDetails(id){
- if(!id)return;matchOverlay.hidden=false;document.body.classList.add("match-modal-open");matchScore.innerHTML="<p>Loading match details…</p>";matchContent.innerHTML="<p>Loading lineups, events and statistics…</p>";currentMatchData=null;
- try{const response=await fetch("/api/scores/match/"+encodeURIComponent(id));const result=await response.json();if(!response.ok)throw new Error(result.error||"Match details unavailable.");currentMatchData=result.data;const f=result.data.fixture||{};const home=matchValue(f,"homeTeamName","homeTeam.name")||"Home";const away=matchValue(f,"awayTeamName","awayTeam.name")||"Away";const hs=matchValue(f,"homeTeamScore","homeScore")??"–";const as=matchValue(f,"awayTeamScore","awayScore")??"–";const status=matchValue(f,"matchMinute","matchStatus","matchPeriod")||"Match details";matchScore.innerHTML='<small>'+escapeScore(matchValue(f,"leagueName","league.name")||"FOOTBALL")+'</small><h2 id="match-detail-title">'+escapeScore(home)+' <strong>'+escapeScore(hs)+' - '+escapeScore(as)+'</strong> '+escapeScore(away)+'</h2><p>'+escapeScore(status)+'</p>';showMatchTab(activeMatchTab);}
- catch(error){matchScore.innerHTML='<h2>Match details</h2><p>'+escapeScore(error.message)+'</p>';matchContent.innerHTML='<p>Try again shortly. Some competitions may not publish lineups or statistics.</p>';}
+ if(!id)return;matchOverlay.hidden=false;document.body.classList.add("match-modal-open");matchScore.innerHTML="<p>Loading match details…</p>";matchContent.innerHTML="<p>Loading lineups, events and statistics…</p>";currentMatchData=null;activeMatchTab="events";
+ try{const response=await fetch("/api/scores/match/"+encodeURIComponent(id));const result=await response.json();if(!response.ok)throw new Error(result.error||"Match details unavailable.");currentMatchData=result.data;const f=result.data.fixture||{};const t=getTeams(f);const hs=firstValue(f,["homeTeamScore","homeScore","score.home"])??"—";const as=firstValue(f,["awayTeamScore","awayScore","score.away"])??"—";const status=firstValue(f,["matchMinute","matchStatus","status","matchPeriod"])||"Match centre";const homeLogo=firstValue(f,["homeTeamLogo","homeTeam.logo","homeLogo"]);const awayLogo=firstValue(f,["awayTeamLogo","awayTeam.logo","awayLogo"]);matchScore.innerHTML='<small>'+escapeScore(firstValue(f,["leagueName","league.name","competitionName"])||"FOOTBALL")+'</small><div class="match-scoreboard"><div class="score-side">'+(homeLogo?'<img src="'+escapeAttr(homeLogo)+'" alt="">':'<i>⚽</i>')+'<b>'+escapeScore(t.home)+'</b></div><div class="score-centre"><strong>'+escapeScore(hs)+' - '+escapeScore(as)+'</strong><span>'+escapeScore(status)+'</span></div><div class="score-side">'+(awayLogo?'<img src="'+escapeAttr(awayLogo)+'" alt="">':'<i>⚽</i>')+'<b>'+escapeScore(t.away)+'</b></div></div>';showMatchTab("events");}
+ catch(error){matchScore.innerHTML='<h2>Match details</h2><p>'+escapeScore(error.message)+'</p>';matchContent.innerHTML='<div class="match-empty-state">Match details could not be loaded. Please try again later.</div>';}
 }
 scoreList.addEventListener("click",event=>{if(event.target.closest("[data-fav]"))return;const row=event.target.closest("[data-match-id]");if(row)openMatchDetails(row.dataset.matchId);});
 scoreList.addEventListener("keydown",event=>{if((event.key==="Enter"||event.key===" ")&&event.target.matches("[data-match-id]")){event.preventDefault();openMatchDetails(event.target.dataset.matchId);}});
