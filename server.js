@@ -1,0 +1,111 @@
+const express = require("express");
+const path = require("path");
+const helmet = require("helmet");
+const rateLimit = require("express-rate-limit");
+const jwt = require("jsonwebtoken");
+const bcrypt = require("bcryptjs");
+const cookieParser = require("cookie-parser");
+const { Pool } = require("pg");
+
+const app = express();
+const port = process.env.PORT || 3000;
+const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : false });
+const required = ["DATABASE_URL", "ADMIN_EMAIL", "ADMIN_PASSWORD_HASH", "SESSION_SECRET"];
+const missing = required.filter(k => !process.env[k]);
+app.set("trust proxy", 1);
+app.use(helmet({ contentSecurityPolicy: false }));
+app.use(express.json({ limit: "2mb" }));
+app.use(cookieParser());
+app.use(express.static(path.join(__dirname)));
+
+async function initDb() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS predictions (
+      id BIGSERIAL PRIMARY KEY, sport TEXT NOT NULL, league TEXT, fixture TEXT NOT NULL,
+      selection TEXT NOT NULL, odds TEXT, category TEXT NOT NULL DEFAULT 'free',
+      analysis TEXT, status TEXT NOT NULL DEFAULT 'pending', result TEXT NOT NULL DEFAULT 'pending',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS winning_tickets (
+      id BIGSERIAL PRIMARY KEY, member_email TEXT NOT NULL, image_url TEXT NOT NULL,
+      note TEXT, status TEXT NOT NULL DEFAULT 'pending', created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS announcements (
+      id BIGSERIAL PRIMARY KEY, title TEXT NOT NULL, body TEXT NOT NULL,
+      published BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+}
+function requireConfig(req, res, next) {
+  if (missing.length) return res.status(503).json({ error: "Server setup incomplete", missing });
+  next();
+}
+const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false });
+function requireAdmin(req, res, next) {
+  const token = req.cookies.sbf_admin;
+  if (!token) return res.status(401).json({ error: "Please sign in" });
+  try {
+    const payload = jwt.verify(token, process.env.SESSION_SECRET);
+    if (payload.email !== process.env.ADMIN_EMAIL) throw new Error("Invalid admin");
+    req.admin = payload;
+    next();
+  } catch { return res.status(401).json({ error: "Session expired. Please sign in again." }); }
+}
+app.get("/healthz", (req, res) => res.json({ ok: true, configured: missing.length === 0 }));
+app.post("/api/admin/login", requireConfig, loginLimiter, async (req, res) => {
+  const email = String(req.body.email || "").trim().toLowerCase();
+  const password = String(req.body.password || "");
+  if (email !== process.env.ADMIN_EMAIL.toLowerCase() || !await bcrypt.compare(password, process.env.ADMIN_PASSWORD_HASH)) {
+    return res.status(401).json({ error: "Invalid email or password" });
+  }
+  const token = jwt.sign({ email }, process.env.SESSION_SECRET, { expiresIn: "8h" });
+  res.cookie("sbf_admin", token, { httpOnly: true, secure: true, sameSite: "strict", maxAge: 8 * 60 * 60 * 1000 });
+  res.json({ ok: true, email });
+});
+app.post("/api/admin/logout", (req, res) => { res.clearCookie("sbf_admin", { httpOnly: true, secure: true, sameSite: "strict" }); res.json({ ok: true }); });
+app.get("/api/admin/me", requireConfig, requireAdmin, (req, res) => res.json({ email: req.admin.email }));
+app.get("/api/admin/predictions", requireConfig, requireAdmin, async (req, res) => {
+  const { rows } = await pool.query("SELECT * FROM predictions ORDER BY created_at DESC");
+  res.json(rows);
+});
+app.post("/api/admin/predictions", requireConfig, requireAdmin, async (req, res) => {
+  const { sport, league, fixture, selection, odds, category, analysis } = req.body;
+  if (!sport || !fixture || !selection) return res.status(400).json({ error: "Sport, fixture and selection are required" });
+  const { rows } = await pool.query(
+    "INSERT INTO predictions(sport,league,fixture,selection,odds,category,analysis) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *",
+    [sport, league || null, fixture, selection, odds || null, category === "vip" ? "vip" : "free", analysis || null]);
+  res.status(201).json(rows[0]);
+});
+app.patch("/api/admin/predictions/:id", requireConfig, requireAdmin, async (req, res) => {
+  const { status, result } = req.body;
+  const { rows } = await pool.query("UPDATE predictions SET status=COALESCE($1,status), result=COALESCE($2,result), updated_at=NOW() WHERE id=$3 RETURNING *", [status || null, result || null, req.params.id]);
+  if (!rows[0]) return res.status(404).json({ error: "Prediction not found" });
+  res.json(rows[0]);
+});
+app.delete("/api/admin/predictions/:id", requireConfig, requireAdmin, async (req, res) => {
+  await pool.query("DELETE FROM predictions WHERE id=$1", [req.params.id]); res.json({ ok: true });
+});
+app.get("/api/admin/tickets", requireConfig, requireAdmin, async (req, res) => {
+  const { rows } = await pool.query("SELECT * FROM winning_tickets ORDER BY created_at DESC"); res.json(rows);
+});
+app.patch("/api/admin/tickets/:id", requireConfig, requireAdmin, async (req, res) => {
+  const status = ["approved","rejected","pending"].includes(req.body.status) ? req.body.status : null;
+  if (!status) return res.status(400).json({ error: "Invalid status" });
+  const { rows } = await pool.query("UPDATE winning_tickets SET status=$1 WHERE id=$2 RETURNING *", [status, req.params.id]);
+  if (!rows[0]) return res.status(404).json({ error: "Ticket not found" });
+  res.json(rows[0]);
+});
+app.get("/api/admin/announcements", requireConfig, requireAdmin, async (req, res) => {
+  const { rows } = await pool.query("SELECT * FROM announcements ORDER BY created_at DESC"); res.json(rows);
+});
+app.post("/api/admin/announcements", requireConfig, requireAdmin, async (req, res) => {
+  const { title, body, published } = req.body;
+  if (!title || !body) return res.status(400).json({ error: "Title and body are required" });
+  const { rows } = await pool.query("INSERT INTO announcements(title,body,published) VALUES($1,$2,$3) RETURNING *", [title,body,!!published]); res.status(201).json(rows[0]);
+});
+app.get("/admin", (req, res) => res.sendFile(path.join(__dirname, "admin.html")));
+app.get("*", (req, res) => res.sendFile(path.join(__dirname, "index.html")));
+app.listen(port, async () => {
+  try { if (process.env.DATABASE_URL) await initDb(); console.log("Sam Betting Family server listening on " + port); }
+  catch (err) { console.error("Database initialization failed", err); process.exit(1); }
+});
