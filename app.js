@@ -141,21 +141,26 @@ function renderEvents(value, commentary){
  }).join("")+'</section>';
 }
 function renderLineups(value){
- const home=value?.home||value?.data?.home||null, away=value?.away||value?.data?.away||null;
- if(!home&&!away)return '<div class="match-empty-state">Confirmed lineups have not been published for this match yet.</div>';
- const renderTeam=(team,name,formation)=>{
-  if(!team)return "";
-  const starters=Array.isArray(team.startingLineups)?team.startingLineups:[];
-  const subs=Array.isArray(team.substitutes)?team.substitutes:[];
+ const source=value?.data||value;
+ const home=source?.home||null,away=source?.away||null;
+ const flat=Array.isArray(source?.startingLineups)?source.startingLineups:[];
+ const flatSubs=Array.isArray(source?.substitutes)?source.substitutes:[];
+ if(!home&&!away&&!flat.length)return '<div class="match-empty-state">Confirmed lineups have not been published for this match yet.</div>';
+ const renderPitch=(name,formation,starters,subs)=>{
   if(!starters.length)return '<section class="lineup-team"><header><b>'+escapeScore(name)+'</b><span>Lineup not published</span></header><div class="match-empty-state">Starting XI not available yet.</div></section>';
-  const rows=new Map();
-  starters.forEach(p=>{const pos=String(p.playerPosition||"Other");if(!rows.has(pos))rows.set(pos,[]);rows.get(pos).push(p);});
-  const ordered=[...rows.entries()].sort((a,b)=>{const rank={"Goalkeeper":0,"Defender":1,"Midfielder":2,"Attacker":3,"Forward":3};return (rank[a[0]]??4)-(rank[b[0]]??4);});
-  return '<section class="lineup-team"><header><b>'+escapeScore(name)+'</b><span>'+escapeScore(formation||"Starting XI")+'</span></header><div class="lineup-pitch"><div class="pitch-half"></div><div class="pitch-circle"></div><div class="pitch-formation">'+ordered.map(([pos,players])=>'<div class="pitch-row">'+players.map(p=>'<div class="pitch-player">'+(p.playerImage?'<img src="'+escapeAttr(p.playerImage)+'" alt="">':'<span>'+(p.lineupNumber||"•")+'</span>')+'<b>'+escapeScore(p.lineupPlayer||"Player")+'</b><small>'+(p.lineupNumber?"#"+escapeScore(p.lineupNumber)+" · ":"")+escapeScore(pos)+'</small></div>').join("")+'</div>').join("")+'</div></div><h4>Substitutes ('+subs.length+')</h4><div class="sub-list">'+(subs.length?subs.map(p=>'<span>'+(p.lineupNumber?"#"+escapeScore(p.lineupNumber)+" ":"")+escapeScore(p.lineupPlayer||"Player")+'</span>').join(""):'<small>No substitutes published</small>')+'</div></section>';
+  const sorted=[...starters].sort((a,b)=>Number(a.lineupPosition||99)-Number(b.lineupPosition||99));
+  let bands=[];
+  const digits=String(formation||"").split("-").map(Number).filter(Number.isFinite);
+  if(digits.length&&digits.reduce((x,y)=>x+y,0)===sorted.length-1){bands=[[sorted[0]]];let offset=1;for(const count of digits){bands.push(sorted.slice(offset,offset+count));offset+=count;}}
+  else{const grouped=new Map();sorted.forEach(p=>{const pos=String(p.playerPosition||"Other").toLowerCase();if(!grouped.has(pos))grouped.set(pos,[]);grouped.get(pos).push(p);});const order=["goalkeeper","goalkeepers","defender","defenders","midfielder","midfielders","attacker","attackers","forward","forwards"];bands=[...grouped.entries()].sort((a,b)=>{const ia=order.indexOf(a[0]),ib=order.indexOf(b[0]);return (ia<0?99:ia)-(ib<0?99:ib);}).map(x=>x[1]);}
+  return '<section class="lineup-team"><header><b>'+escapeScore(name)+'</b><span>'+escapeScore(formation||"Starting XI")+'</span></header><div class="lineup-pitch"><div class="pitch-half"></div><div class="pitch-circle"></div><div class="pitch-formation">'+bands.map(row=>'<div class="pitch-row">'+row.map(p=>'<div class="pitch-player">'+(p.playerImage?'<img src="'+escapeAttr(p.playerImage)+'" alt="">':'<span>'+(p.lineupNumber||"•")+'</span>')+'<b>'+escapeScore(p.lineupPlayer||"Player")+'</b><small>'+(p.lineupNumber?"#"+escapeScore(p.lineupNumber)+" · ":"")+escapeScore(p.playerPosition||"")+'</small></div>').join("")+'</div>').join("")+'</div></div><h4>Substitutes ('+subs.length+')</h4><div class="sub-list">'+(subs.length?subs.map(p=>'<span>'+(p.lineupNumber?"#"+escapeScore(p.lineupNumber)+" ":"")+escapeScore(p.lineupPlayer||"Player")+'</span>').join(""):'<small>No substitutes published</small>')+'</div></section>';
  };
- return renderTeam(home,"Home",value.homeFormation)+renderTeam(away,"Away",value.awayFormation);
-}
-function renderCards(value){
+ if(home||away)return renderPitch("Home",source.homeFormation,home?.startingLineups||[],home?.substitutes||[])+renderPitch("Away",source.awayFormation,away?.startingLineups||[],away?.substitutes||[]);
+ const keyOf=p=>String(p.teamId??p.teamName??p.team?.id??p.team?.name??"unknown");
+ const groups=new Map();flat.forEach(p=>{const k=keyOf(p);if(!groups.has(k))groups.set(k,{name:p.teamName||p.team?.name||"Team",players:[]});groups.get(k).players.push(p);});
+ const subsByTeam=new Map();flatSubs.forEach(p=>{const k=keyOf(p);if(!subsByTeam.has(k))subsByTeam.set(k,[]);subsByTeam.get(k).push(p);});
+ return [...groups.entries()].map(([key,group],index)=>renderPitch(group.name,index===0?source.homeFormation:source.awayFormation,group.players,subsByTeam.get(key)||[])).join("");
+}function renderCards(value){
  const cards=unwrapRows(value?.cards||[]);const subs=unwrapRows(value?.substitutions||[]);
  return '<section class="match-event-columns"><div><h3>Cards</h3>'+(cards.length?cards.map(e=>'<p class="compact-event"><i class="'+(String(firstValue(e,["card","type","detail"])).toLowerCase().includes("red")?"red":"yellow")+'"></i>'+escapeScore(firstValue(e,["player.name","playerName","player"])||"Player")+' <small>'+escapeScore(firstValue(e,["minute","time"])??"")+'’</small></p>').join(""):'<p class="match-muted">No cards published.</p>')+'</div><div><h3>Substitutions</h3>'+(subs.length?subs.map(e=>'<p class="compact-event">↕ '+escapeScore(firstValue(e,["playerOut.name","out.name","playerOff","player.name"])||"Player")+' <small>'+escapeScore(firstValue(e,["minute","time"])??"")+'’</small></p>').join(""):'<p class="match-muted">No substitutions published.</p>')+'</div></section>';
 }
