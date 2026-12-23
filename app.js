@@ -25,7 +25,14 @@ if(sessionStorage.getItem(memberTokenKey)){fetch("/api/members/me",{headers:{Aut
 setInterval(memberActivity,60000);
 
 const sportTabs=document.querySelectorAll(".sport-tab");sportTabs.forEach(tab=>tab.addEventListener("click",()=>{sportTabs.forEach(t=>t.classList.remove("active"));tab.classList.add("active");}));
-const viewTabs=document.querySelectorAll(".view-tab");viewTabs.forEach(tab=>tab.addEventListener("click",()=>{viewTabs.forEach(t=>t.classList.remove("active"));tab.classList.add("active");const games=tab.dataset.view==="games";document.querySelector("#score-games").hidden=!games;document.querySelector("#score-leagues").hidden=games;}));
+const viewTabs=document.querySelectorAll(".view-tab");
+viewTabs.forEach(tab=>tab.addEventListener("click",()=>{
+ viewTabs.forEach(t=>t.classList.remove("active"));tab.classList.add("active");
+ const games=tab.dataset.view==="games";
+ document.querySelector("#score-games").hidden=!games;
+ document.querySelector("#score-leagues").hidden=games;
+ if(!games)loadLeagues();
+}));
 document.querySelector("#score-filter").addEventListener("click",()=>{const panel=document.querySelector("#score-filter-panel");panel.hidden=!panel.hidden;});
 document.querySelector("#live-filter").addEventListener("click",event=>{const b=event.currentTarget;const on=b.getAttribute("aria-pressed")!=="true";b.setAttribute("aria-pressed",String(on));b.classList.toggle("active",on);});
 let scoreDay=new Date();function updateScoreDate(){const now=new Date();document.querySelector("#score-date").textContent=scoreDay.toDateString()===now.toDateString()?"Today":scoreDay.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});}
@@ -54,6 +61,95 @@ function renderFixtures(){
 }
 function escapeScore(value){return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function escapeAttr(value){return escapeScore(value);}
+
+let leagueRows=[];
+let selectedLeague=null;
+let selectedLeagueSection="fixtures";
+const leagueListNode=document.querySelector("#league-list");
+const leagueDetailNode=document.querySelector("#league-detail");
+const leagueSearchNode=document.querySelector("#league-search");
+function leagueArray(value){
+ if(Array.isArray(value))return value;
+ if(value&&typeof value==="object"){
+  for(const key of ["leagues","countries","fixtures","results","standings","data","items","rows"])if(Array.isArray(value[key]))return value[key];
+  return Object.values(value).filter(v=>v&&typeof v==="object");
+ }
+ return [];
+}
+function leagueName(item){return fixtureValue(item,"name","leagueName","league.name","title","competitionName")||"Competition";}
+function leagueCountry(item){return fixtureValue(item,"countryName","country.name","country","country_name")||"International";}
+function leagueId(item){return String(fixtureValue(item,"id","leagueId","league_id")||"");}
+function renderLeagueList(){
+ const query=String(leagueSearchNode?.value||"").trim().toLowerCase();
+ const filtered=leagueRows.filter(l=>(leagueName(l)+" "+leagueCountry(l)).toLowerCase().includes(query));
+ document.querySelector("#league-count").textContent=filtered.length;
+ if(!filtered.length){leagueListNode.innerHTML='<div class="league-loading">No competitions match your search.</div>';return;}
+ const groups=new Map();
+ filtered.forEach(l=>{const c=leagueCountry(l);if(!groups.has(c))groups.set(c,[]);groups.get(c).push(l);});
+ leagueListNode.innerHTML=[...groups.entries()].map(([country,items])=>'<section class="league-country-group"><h4>'+escapeScore(country)+'</h4>'+items.map(l=>{
+  const id=leagueId(l);const active=selectedLeague&&leagueId(selectedLeague)===id;
+  return '<button class="league-choice '+(active?'active':'')+'" data-league-id="'+escapeAttr(id)+'" '+(!id?'disabled':'')+'><span class="league-choice-icon">🏆</span><span><b>'+escapeScore(leagueName(l))+'</b><small>'+escapeScore(country)+'</small></span><i>›</i></button>';
+ }).join("")+'</section>').join("");
+ leagueListNode.querySelectorAll("[data-league-id]").forEach(button=>button.addEventListener("click",()=>selectLeague(button.dataset.leagueId)));
+}
+function selectLeague(id){
+ selectedLeague=leagueRows.find(l=>leagueId(l)===String(id))||null;
+ if(!selectedLeague)return;
+ selectedLeagueSection="fixtures";renderLeagueList();loadLeagueSection();
+}
+function leagueSectionTabs(){
+ return '<div class="league-detail-tabs">'+["fixtures","results","standings"].map(s=>'<button data-league-section="'+s+'" class="'+(selectedLeagueSection===s?'active':'')+'">'+(s==="standings"?"TABLE":s.toUpperCase())+'</button>').join("")+'</div>';
+}
+function renderLeagueFixtures(rows){
+ if(!rows.length)return '<div class="league-empty-state">No fixtures are available for this competition right now.</div>';
+ return '<div class="league-fixture-list">'+rows.map(f=>{
+  const home=fixtureValue(f,"homeTeamName","homeTeam.name","home_team.name","home.name","home")||"Home";
+  const away=fixtureValue(f,"awayTeamName","awayTeam.name","away_team.name","away.name","away")||"Away";
+  const hs=fixtureValue(f,"homeTeamScore","homeScore","score.home","goals.home");
+  const as=fixtureValue(f,"awayTeamScore","awayScore","score.away","goals.away");
+  const status=fixtureValue(f,"matchStatus","status","kickoffUtc","matchTime")||"Scheduled";
+  const id=fixtureValue(f,"id","fixtureId");
+  return '<article class="league-fixture-row" '+(id?'data-league-match="'+escapeAttr(id)+'"':'')+'><div class="league-fixture-status">'+escapeScore(status)+'</div><div class="league-fixture-teams"><b>'+escapeScore(home)+'</b><b>'+escapeScore(away)+'</b></div><div class="league-fixture-score"><b>'+(hs!==""?escapeScore(hs):"–")+'</b><b>'+(as!==""?escapeScore(as):"–")+'</b></div></article>';
+ }).join("")+'</div>';
+}
+function renderLeagueStandings(rows){
+ if(!rows.length)return '<div class="league-empty-state">The provider has not supplied a table for this competition.</div>';
+ const first=rows[0]||{};
+ const keys=Object.keys(first);
+ const preferred=["position","rank","teamName","team","played","matchesPlayed","won","drawn","lost","points","goalsFor","goalsAgainst","goalDifference"];
+ const cols=preferred.filter(k=>keys.includes(k));
+ const finalCols=cols.length?cols:keys.filter(k=>typeof first[k]!=="object").slice(0,8);
+ return '<div class="league-table-scroll"><table class="league-table"><thead><tr>'+finalCols.map(k=>'<th>'+escapeScore(k.replace(/([A-Z])/g," $1"))+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+finalCols.map(k=>'<td>'+escapeScore(typeof r[k]==="object"?(r[k]?.name||"—"):(r[k]??"—"))+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>';
+}
+async function loadLeagueSection(){
+ if(!selectedLeague)return;
+ const id=leagueId(selectedLeague);
+ leagueDetailNode.innerHTML='<div class="league-loading large">Loading '+selectedLeagueSection+'…</div>';
+ try{
+  const response=await fetch("/api/scores/league/"+encodeURIComponent(id)+"/"+selectedLeagueSection);
+  const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not load league data.");
+  const rows=leagueArray(result.data);
+  const body=selectedLeagueSection==="standings"?renderLeagueStandings(rows):renderLeagueFixtures(rows);
+  leagueDetailNode.innerHTML='<div class="league-detail-heading"><div><small>'+escapeScore(leagueCountry(selectedLeague))+'</small><h3>'+escapeScore(leagueName(selectedLeague))+'</h3></div><span>🏆</span></div>'+leagueSectionTabs()+body+'<p class="league-data-note">Competition data supplied by GOAL API'+(result.cached?' · cached':'')+'. Some competitions may not publish every data type.</p>';
+  leagueDetailNode.querySelectorAll("[data-league-section]").forEach(button=>button.addEventListener("click",()=>{selectedLeagueSection=button.dataset.leagueSection;loadLeagueSection();}));
+ }catch(error){
+  leagueDetailNode.innerHTML='<div class="league-detail-heading"><div><small>'+escapeScore(leagueCountry(selectedLeague))+'</small><h3>'+escapeScore(leagueName(selectedLeague))+'</h3></div></div>'+leagueSectionTabs()+'<div class="league-empty-state">'+escapeScore(error.message)+'</div>';
+  leagueDetailNode.querySelectorAll("[data-league-section]").forEach(button=>button.addEventListener("click",()=>{selectedLeagueSection=button.dataset.leagueSection;loadLeagueSection();}));
+ }
+}
+async function loadLeagues(){
+ if(leagueRows.length){renderLeagueList();return;}
+ leagueListNode.innerHTML='<div class="league-loading">Loading competitions…</div>';
+ try{
+  const response=await fetch("/api/scores/leagues");const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not load competitions.");
+  leagueRows=leagueArray(result.data);
+  leagueRows.sort((a,b)=>leagueCountry(a).localeCompare(leagueCountry(b))||leagueName(a).localeCompare(leagueName(b)));
+  renderLeagueList();
+  if(!leagueRows.length)leagueListNode.innerHTML='<div class="league-loading">No leagues were returned by the football data provider.</div>';
+ }catch(error){leagueListNode.innerHTML='<div class="league-loading">'+escapeScore(error.message)+'</div>';}
+}
+leagueSearchNode?.addEventListener("input",renderLeagueList);
+
 async function loadFixtures(){
  scoreNotice.querySelector("b").textContent="Loading football fixtures…";
  scoreNotice.querySelector("span").textContent="Fetching the selected date.";
