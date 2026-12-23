@@ -181,21 +181,51 @@ function renderEvents(value, commentary){
   return '<article class="commentary-item '+(isGoal?"is-goal":"")+'"><time>'+escapeScore(minute)+(String(minute).includes("'")?"":"'")+'</time><div class="commentary-icon">'+icon+'</div><div class="commentary-copy"><b>'+escapeScore(title)+'</b>'+(scorer?'<strong>'+escapeScore(scorer)+'</strong>':"")+(assist?'<span>Assist: '+escapeScore(assist)+'</span>':"")+(team?'<small>'+escapeScore(team)+'</small>':"")+(detail?'<p>'+escapeScore(detail)+'</p>':"")+'</div></article>';
  }).join("")+'</section>';
 }
+
 function renderLineups(value,fixture){
- const source=value?.data||value||{};
- const home=source.home||source.homeTeam||null,away=source.away||source.awayTeam||null;
- const flat=Array.isArray(source.startingLineups)?source.startingLineups:Array.isArray(source.lineups)?source.lineups:[];
- const flatSubs=Array.isArray(source.substitutes)?source.substitutes:Array.isArray(source.bench)?source.bench:[];
- const homeId=String(fixture?.homeTeamId??fixture?.homeTeam?.id??"");
+ const root=value?.data||value||{};
+ const fixtureHomeId=String(fixture?.homeTeamId??fixture?.homeTeam?.id??"");
  const homeName=firstValue(fixture||{},["homeTeamName","homeTeam.name"])||"Home";
  const awayName=firstValue(fixture||{},["awayTeamName","awayTeam.name"])||"Away";
- if(home||away)return renderLineupTeam(homeName,source.homeFormation,home?.startingLineups||home?.lineups||[],home?.substitutes||home?.bench||[])+renderLineupTeam(awayName,source.awayFormation,away?.startingLineups||away?.lineups||[],away?.substitutes||away?.bench||[]);
- if(!flat.length)return '<div class="match-empty-state"><b>Confirmed lineups are not available yet.</b><p>Official team sheets will appear here when the provider publishes them.</p></div>';
- const teamKey=p=>String(p.teamId??p.team?.id??p.teamName??p.team?.name??"unknown");
- const groups=new Map();flat.forEach(p=>{const k=teamKey(p);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(p);});
- const subsByTeam=new Map();flatSubs.forEach(p=>{const k=teamKey(p);if(!subsByTeam.has(k))subsByTeam.set(k,[]);subsByTeam.get(k).push(p);});
- const keys=[...groups.keys()];
- return keys.map((key,index)=>{const players=groups.get(key),sample=players[0]||{};const isHome=homeId?key===homeId:index===0;const name=sample.teamName||sample.team?.name||(isHome?homeName:awayName);const formation=sample.formation||(isHome?source.homeFormation:source.awayFormation);return renderLineupTeam(name,formation,players,subsByTeam.get(key)||[]);}).join("");
+ const candidates=[];
+ const seen=new Set();
+ const walk=(node,depth=0)=>{
+  if(!node||typeof node!=="object"||depth>5||seen.has(node))return;
+  seen.add(node);
+  if(Array.isArray(node)){
+   if(node.length&&node.every(x=>x&&typeof x==="object"&&(x.lineupPlayer||x.playerId||x.playerName)))candidates.push({kind:"players",players:node});
+   node.forEach(x=>walk(x,depth+1));return;
+  }
+  if(Array.isArray(node.startingLineups)||Array.isArray(node.startXI)||Array.isArray(node.lineups)){
+   candidates.push({kind:"team",team:node,players:node.startingLineups||node.startXI||node.lineups});
+  }
+  for(const [key,child] of Object.entries(node)){
+   if(["startingLineups","startXI","lineups","substitutes","bench"].includes(key)&&Array.isArray(child)){
+    if(key==="startingLineups"||key==="startXI"||key==="lineups")candidates.push({kind:"players",players:child,parent:node});
+   }else if(child&&typeof child==="object")walk(child,depth+1);
+  }
+ };
+ walk(root);
+ const teamEntries=candidates.filter(x=>x.kind==="team");
+ if(teamEntries.length>=2){
+  const unique=[];const keys=new Set();
+  teamEntries.forEach(x=>{const k=String(x.team.teamId??x.team.id??x.team.teamName??x.team.name??JSON.stringify(x.players));if(!keys.has(k)){keys.add(k);unique.push(x);}});
+  if(unique.length>=2)return unique.slice(0,2).map((x,i)=>renderLineupTeam(x.team.teamName||x.team.name||(i===0?homeName:awayName),x.team.formation||x.team.teamFormation,x.players,x.team.substitutes||x.team.bench||[])).join("");
+ }
+ let flat=[];
+ for(const c of candidates){if(c.kind==="players"){flat=c.players;break;}}
+ if(!flat.length&&Array.isArray(root))flat=root;
+ if(flat.length){
+  const teamKey=p=>String(p.teamId??p.team?.id??p.teamName??p.team?.name??"unknown");
+  const groups=new Map();flat.forEach(p=>{const k=teamKey(p);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(p);});
+  const subs=Array.isArray(root.substitutes)?root.substitutes:Array.isArray(root.bench)?root.bench:[];
+  const keys=[...groups.keys()];
+  if(keys.length>=2)return keys.slice(0,2).map((key,index)=>{const players=groups.get(key),sample=players[0]||{};const isHome=fixtureHomeId?key===fixtureHomeId:index===0;const name=sample.teamName||sample.team?.name||(isHome?homeName:awayName);return renderLineupTeam(name,sample.formation||"",players,subs.filter(p=>teamKey(p)===key));}).join("");
+ }
+ const home=root.home||root.homeTeam||root.teams?.home;
+ const away=root.away||root.awayTeam||root.teams?.away;
+ if(home||away)return renderLineupTeam(homeName,root.homeFormation||home?.formation,home?.startingLineups||home?.startXI||home?.lineups||[],home?.substitutes||home?.bench||[])+renderLineupTeam(awayName,root.awayFormation||away?.formation,away?.startingLineups||away?.startXI||away?.lineups||[],away?.substitutes||away?.bench||[]);
+ return '<div class="match-empty-state"><b>Confirmed lineups are not available for this match.</b><p>We checked the provider response but could not find two official team sheets. No placeholder players will be shown.</p></div>';
 }
 function renderLineupTeam(name,formation,starters,subs){
  starters=Array.isArray(starters)?starters:[];subs=Array.isArray(subs)?subs:[];
