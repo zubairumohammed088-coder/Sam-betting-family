@@ -3,14 +3,14 @@ const path = require("path");
 const helmet = require("helmet");
 const rateLimit = require("express-rate-limit");
 const jwt = require("jsonwebtoken");
-const bcrypt = require("bcryptjs");
+const crypto = require("crypto");
 const cookieParser = require("cookie-parser");
 const { Pool } = require("pg");
 
 const app = express();
 const port = process.env.PORT || 3000;
 const pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: process.env.DATABASE_URL ? { rejectUnauthorized: false } : false });
-const required = ["DATABASE_URL", "ADMIN_EMAIL", "ADMIN_PASSWORD_HASH", "SESSION_SECRET"];
+const required = ["DATABASE_URL", "ADMIN_EMAIL", "ADMIN_PASSWORD", "SESSION_SECRET"];
 const missing = required.filter(k => !process.env[k]);
 app.set("trust proxy", 1);
 app.use(helmet({ contentSecurityPolicy: false }));
@@ -55,7 +55,10 @@ app.get("/healthz", (req, res) => res.json({ ok: true, configured: missing.lengt
 app.post("/api/admin/login", requireConfig, loginLimiter, async (req, res) => {
   const email = String(req.body.email || "").trim().toLowerCase();
   const password = String(req.body.password || "");
-  if (email !== process.env.ADMIN_EMAIL.toLowerCase() || !await bcrypt.compare(password, process.env.ADMIN_PASSWORD_HASH)) {
+  const expected = Buffer.from(process.env.ADMIN_PASSWORD || "");
+  const supplied = Buffer.from(password);
+  const passwordOk = expected.length > 0 && supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
+  if (email !== process.env.ADMIN_EMAIL.toLowerCase() || !passwordOk) {
     return res.status(401).json({ error: "Invalid email or password" });
   }
   const token = jwt.sign({ email }, process.env.SESSION_SECRET, { expiresIn: "8h" });
