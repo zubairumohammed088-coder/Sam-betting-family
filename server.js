@@ -42,7 +42,8 @@ function requireConfig(req, res, next) {
 }
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 8, standardHeaders: true, legacyHeaders: false });
 function requireAdmin(req, res, next) {
-  const token = req.cookies.sbf_admin;
+  const auth = String(req.headers.authorization || "");
+  const token = auth.startsWith("Bearer ") ? auth.slice(7) : req.cookies.sbf_admin;
   if (!token) return res.status(401).json({ error: "Please sign in" });
   try {
     const payload = jwt.verify(token, process.env.SESSION_SECRET);
@@ -63,7 +64,7 @@ app.post("/api/admin/login", requireConfig, loginLimiter, async (req, res) => {
   }
   const token = jwt.sign({ email }, process.env.SESSION_SECRET, { expiresIn: "8h" });
   res.cookie("sbf_admin", token, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 8 * 60 * 60 * 1000 });
-  res.json({ ok: true, email });
+  res.json({ ok: true, email, token });
 });
 app.post("/api/admin/logout", (req, res) => { res.clearCookie("sbf_admin", { httpOnly: true, secure: true, sameSite: "lax", path: "/" }); res.json({ ok: true }); });
 app.get("/api/admin/me", requireConfig, requireAdmin, (req, res) => res.json({ email: req.admin.email }));
