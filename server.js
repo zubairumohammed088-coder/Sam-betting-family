@@ -47,7 +47,7 @@ function requireAdmin(req, res, next) {
   if (!token) return res.status(401).json({ error: "Please sign in" });
   try {
     const payload = jwt.verify(token, process.env.SESSION_SECRET);
-    if (payload.email !== process.env.ADMIN_EMAIL) throw new Error("Invalid admin");
+    if (payload.email !== String(process.env.ADMIN_EMAIL || "").trim().toLowerCase()) throw new Error("Invalid admin");
     req.admin = payload;
     next();
   } catch { return res.status(401).json({ error: "Session expired. Please sign in again." }); }
