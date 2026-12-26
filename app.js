@@ -1,3 +1,4 @@
+const API_BASE="https://sam-betting-family-app.onrender.com";
 const menuButton=document.querySelector(".menu-toggle");const nav=document.querySelector(".nav");menuButton.addEventListener("click",()=>{const open=nav.classList.toggle("open");menuButton.setAttribute("aria-expanded",String(open));});document.querySelectorAll(".nav a").forEach(link=>link.addEventListener("click",()=>{nav.classList.remove("open");menuButton.setAttribute("aria-expanded","false");}));document.querySelector("#year").textContent=new Date().getFullYear();
 const loginForm=document.querySelector("#member-login-form");
 const registerForm=document.querySelector("#member-register-form");
@@ -10,18 +11,18 @@ function setMemberSession(member){memberSession.hidden=false;document.querySelec
 loginForm.addEventListener("submit",async event=>{
  event.preventDefault();showMemberMessage(loginMessage,"Signing in...");
  const data=Object.fromEntries(new FormData(loginForm).entries());
- try{const response=await fetch("/api/members/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw new Error(result.error||"Sign in failed");sessionStorage.setItem(memberTokenKey,result.token);setMemberSession(result.member);showMemberMessage(loginMessage,"Welcome back!");}
+ try{const response=await fetch(API_BASE+"/api/members/login",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw new Error(result.error||"Sign in failed");sessionStorage.setItem(memberTokenKey,result.token);setMemberSession(result.member);showMemberMessage(loginMessage,"Welcome back!");}
  catch(error){showMemberMessage(loginMessage,error.message,true);}
 });
 registerForm.addEventListener("submit",async event=>{
  event.preventDefault();showMemberMessage(registerMessage,"Creating your account...");
  const data=Object.fromEntries(new FormData(registerForm).entries());
- try{const response=await fetch("/api/members/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw new Error(result.error||"Registration failed");showMemberMessage(registerMessage,result.message);registerForm.reset();}
+ try{const response=await fetch(API_BASE+"/api/members/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});const result=await response.json();if(!response.ok)throw new Error(result.error||"Registration failed");showMemberMessage(registerMessage,result.message);registerForm.reset();}
  catch(error){showMemberMessage(registerMessage,error.message,true);}
 });
 document.querySelector("#member-logout").addEventListener("click",()=>{sessionStorage.removeItem(memberTokenKey);memberSession.hidden=true;loginForm.hidden=false;registerForm.hidden=false;showMemberMessage(loginMessage,"You have signed out.");});
-async function memberActivity(){const token=sessionStorage.getItem(memberTokenKey);if(!token)return;try{const response=await fetch("/api/members/activity",{method:"POST",headers:{Authorization:"Bearer "+token}});if(response.status===401){sessionStorage.removeItem(memberTokenKey);memberSession.hidden=true;loginForm.hidden=false;registerForm.hidden=false;}}catch{}}
-if(sessionStorage.getItem(memberTokenKey)){fetch("/api/members/me",{headers:{Authorization:"Bearer "+sessionStorage.getItem(memberTokenKey)}}).then(r=>r.ok?r.json():Promise.reject()).then(member=>{setMemberSession(member);memberActivity();}).catch(()=>sessionStorage.removeItem(memberTokenKey));}
+async function memberActivity(){const token=sessionStorage.getItem(memberTokenKey);if(!token)return;try{const response=await fetch(API_BASE+"/api/members/activity",{method:"POST",headers:{Authorization:"Bearer "+token}});if(response.status===401){sessionStorage.removeItem(memberTokenKey);memberSession.hidden=true;loginForm.hidden=false;registerForm.hidden=false;}}catch{}}
+if(sessionStorage.getItem(memberTokenKey)){fetch(API_BASE+"/api/members/me",{headers:{Authorization:"Bearer "+sessionStorage.getItem(memberTokenKey)}}).then(r=>r.ok?r.json():Promise.reject()).then(member=>{setMemberSession(member);memberActivity();}).catch(()=>sessionStorage.removeItem(memberTokenKey));}
 setInterval(memberActivity,60000);
 
 const sportTabs=document.querySelectorAll(".sport-tab");sportTabs.forEach(tab=>tab.addEventListener("click",()=>{sportTabs.forEach(t=>t.classList.remove("active"));tab.classList.add("active");}));
@@ -126,7 +127,7 @@ async function loadLeagueSection(){
  const id=leagueId(selectedLeague);
  leagueDetailNode.innerHTML='<div class="league-loading large">Loading '+selectedLeagueSection+'…</div>';
  try{
-  const response=await fetch("/api/scores/league/"+encodeURIComponent(id)+"/"+selectedLeagueSection);
+  const response=await fetch(API_BASE+"/api/scores/league/"+encodeURIComponent(id)+"/"+selectedLeagueSection);
   const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not load league data.");
   const rows=leagueArray(result.data);
   const body=selectedLeagueSection==="standings"?renderLeagueStandings(rows):renderLeagueFixtures(rows);
@@ -141,7 +142,7 @@ async function loadLeagues(){
  if(leagueRows.length){renderLeagueList();return;}
  leagueListNode.innerHTML='<div class="league-loading">Loading competitions…</div>';
  try{
-  const response=await fetch("/api/scores/leagues");const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not load competitions.");
+  const response=await fetch(API_BASE+"/api/scores/leagues");const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not load competitions.");
   leagueRows=leagueArray(result.data);
   leagueRows.sort((a,b)=>leagueCountry(a).localeCompare(leagueCountry(b))||leagueName(a).localeCompare(leagueName(b)));
   renderLeagueList();
@@ -153,14 +154,14 @@ leagueSearchNode?.addEventListener("input",renderLeagueList);
 async function loadFixtures(){
  scoreNotice.querySelector("b").textContent="Loading football fixtures…";
  scoreNotice.querySelector("span").textContent="Fetching the selected date.";
- try{const response=await fetch("/api/scores/fixtures?date="+scoreDateInput());const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not load fixtures.");loadedFixtures=Array.isArray(result.data)?result.data:[];scoreNotice.querySelector("b").textContent=result.cached?"Football fixtures":"Football data connected";scoreNotice.querySelector("span").textContent=result.cached?"Showing recently cached fixtures to protect the free API request allowance.":"Scores and fixtures are supplied by GOAL API. Data refresh is limited to protect the free plan.";renderFixtures();}
+ try{const response=await fetch(API_BASE+"/api/scores/fixtures?date="+scoreDateInput());const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not load fixtures.");loadedFixtures=Array.isArray(result.data)?result.data:[];scoreNotice.querySelector("b").textContent=result.cached?"Football fixtures":"Football data connected";scoreNotice.querySelector("span").textContent=result.cached?"Showing recently cached fixtures to protect the free API request allowance.":"Scores and fixtures are supplied by GOAL API. Data refresh is limited to protect the free plan.";renderFixtures();}
  catch(error){scoreNotice.querySelector("b").textContent="Football data unavailable";scoreNotice.querySelector("span").textContent=error.message;scoreList.innerHTML='<div class="score-empty"><h3>Could not load matches</h3><p>Please try again later.</p></div>';}
 }
 
 async function loadLiveFixtures(){
  scoreNotice.querySelector("b").textContent="Loading live matches…";
  scoreNotice.querySelector("span").textContent="Checking matches currently in play.";
- try{const response=await fetch("/api/scores/live");const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not load live matches.");loadedFixtures=Array.isArray(result.data)?result.data:[];scoreNotice.querySelector("b").textContent="Live football scores";scoreNotice.querySelector("span").textContent=loadedFixtures.length? "Live scores supplied by GOAL API." : "No football matches are live right now.";renderFixtures();}
+ try{const response=await fetch(API_BASE+"/api/scores/live");const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not load live matches.");loadedFixtures=Array.isArray(result.data)?result.data:[];scoreNotice.querySelector("b").textContent="Live football scores";scoreNotice.querySelector("span").textContent=loadedFixtures.length? "Live scores supplied by GOAL API." : "No football matches are live right now.";renderFixtures();}
  catch(error){scoreNotice.querySelector("b").textContent="Live scores unavailable";scoreNotice.querySelector("span").textContent=error.message;scoreList.innerHTML='<div class="score-empty"><h3>Could not load live scores</h3><p>Please try again later.</p></div>';}
 }
 
@@ -337,7 +338,7 @@ function showMatchTab(tab){
 }
 async function openMatchDetails(id){
  if(!id)return;matchOverlay.hidden=false;document.body.classList.add("match-modal-open");matchScore.innerHTML="<p>Loading match details…</p>";matchContent.innerHTML="<p>Loading lineups, events and statistics…</p>";currentMatchData=null;activeMatchTab="events";
- try{const response=await fetch("/api/scores/match/"+encodeURIComponent(id));const result=await response.json();if(!response.ok)throw new Error(result.error||"Match details unavailable.");currentMatchData=result.data;const f=result.data.fixture||{};const t=getTeams(f);const hs=firstValue(f,["homeTeamScore","homeScore","score.home"])??"—";const as=firstValue(f,["awayTeamScore","awayScore","score.away"])??"—";const status=firstValue(f,["matchMinute","matchStatus","status","matchPeriod"])||"Match centre";const homeLogo=firstValue(f,["homeTeamLogo","homeTeam.logo","homeLogo"]);const awayLogo=firstValue(f,["awayTeamLogo","awayTeam.logo","awayLogo"]);matchScore.innerHTML='<small>'+escapeScore(firstValue(f,["leagueName","league.name","competitionName"])||"FOOTBALL")+'</small><div class="match-scoreboard"><div class="score-side">'+(homeLogo?'<img src="'+escapeAttr(homeLogo)+'" alt="">':'<i>⚽</i>')+'<b>'+escapeScore(t.home)+'</b></div><div class="score-centre"><strong>'+escapeScore(hs)+' - '+escapeScore(as)+'</strong><span>'+escapeScore(status)+'</span></div><div class="score-side">'+(awayLogo?'<img src="'+escapeAttr(awayLogo)+'" alt="">':'<i>⚽</i>')+'<b>'+escapeScore(t.away)+'</b></div></div>';showMatchTab("events");}
+ try{const response=await fetch(API_BASE+"/api/scores/match/"+encodeURIComponent(id));const result=await response.json();if(!response.ok)throw new Error(result.error||"Match details unavailable.");currentMatchData=result.data;const f=result.data.fixture||{};const t=getTeams(f);const hs=firstValue(f,["homeTeamScore","homeScore","score.home"])??"—";const as=firstValue(f,["awayTeamScore","awayScore","score.away"])??"—";const status=firstValue(f,["matchMinute","matchStatus","status","matchPeriod"])||"Match centre";const homeLogo=firstValue(f,["homeTeamLogo","homeTeam.logo","homeLogo"]);const awayLogo=firstValue(f,["awayTeamLogo","awayTeam.logo","awayLogo"]);matchScore.innerHTML='<small>'+escapeScore(firstValue(f,["leagueName","league.name","competitionName"])||"FOOTBALL")+'</small><div class="match-scoreboard"><div class="score-side">'+(homeLogo?'<img src="'+escapeAttr(homeLogo)+'" alt="">':'<i>⚽</i>')+'<b>'+escapeScore(t.home)+'</b></div><div class="score-centre"><strong>'+escapeScore(hs)+' - '+escapeScore(as)+'</strong><span>'+escapeScore(status)+'</span></div><div class="score-side">'+(awayLogo?'<img src="'+escapeAttr(awayLogo)+'" alt="">':'<i>⚽</i>')+'<b>'+escapeScore(t.away)+'</b></div></div>';showMatchTab("events");}
  catch(error){matchScore.innerHTML='<h2>Match details</h2><p>'+escapeScore(error.message)+'</p>';matchContent.innerHTML='<div class="match-empty-state">Match details could not be loaded. Please try again later.</div>';}
 }
 scoreList.addEventListener("click",event=>{if(event.target.closest("[data-fav]"))return;const row=event.target.closest("[data-match-id]");if(row)openMatchDetails(row.dataset.matchId);});
