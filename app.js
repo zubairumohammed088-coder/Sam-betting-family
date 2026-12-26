@@ -45,7 +45,13 @@ const scoreNotice=document.querySelector("#score-notice");
 const favouriteIds=new Set();
 let loadedFixtures=[];
 function fixtureValue(item,...keys){for(const key of keys){const value=key.split(".").reduce((o,k)=>o&&o[k],item);if(value!==undefined&&value!==null&&value!=="")return value;}return "";}
-function isLiveFixture(f){const status=String(fixtureValue(f,"matchStatus","status","match_status")).toLowerCase();return ["live","1h","2h","ht","extra time","penalties","first_half","second_half","in_play"].some(v=>status.includes(v))||String(fixtureValue(f,"matchPeriod")).match(/FIRST_HALF|SECOND_HALF|EXTRA_TIME|PENALTIES/);}
+function isLiveFixture(f){
+ const normalise=v=>String(v??"").toUpperCase().replace(/[\\s-]/g,"_");
+ const status=normalise(fixtureValue(f,"matchStatus","status","match_status","status.short","status.code"));
+ const period=normalise(fixtureValue(f,"matchPeriod","match_period","period"));
+ const liveCodes=["LIVE","IN_PLAY","INPLAY","IN_PROGRESS","FIRST_HALF","SECOND_HALF","HALF_TIME","HT","1H","2H","EXTRA_TIME","ET","PENALTIES","PENALTY_SHOOTOUT","P"];
+ return liveCodes.includes(status)||liveCodes.includes(period)||status.includes("LIVE")||status.includes("IN_PROGRESS")||period.includes("FIRST_HALF")||period.includes("SECOND_HALF")||period.includes("EXTRA_TIME")||period.includes("PENALT");
+}
 function renderFixtures(){
  const liveOnly=document.querySelector("#live-filter").getAttribute("aria-pressed")==="true";
  const favOnly=document.querySelector("#only-favourites").checked;
@@ -171,7 +177,11 @@ document.querySelector("#live-filter").addEventListener("click",()=>{if(document
 document.querySelector("#hide-finished").addEventListener("change",renderFixtures);
 document.querySelector("#only-favourites").addEventListener("change",renderFixtures);
 loadFixtures();
-setInterval(()=>{if(document.visibilityState==="visible")loadFixtures();},15*60*1000);
+setInterval(()=>{
+ if(document.visibilityState!=="visible")return;
+ if(document.querySelector("#live-filter").getAttribute("aria-pressed")==="true")loadLiveFixtures();
+ else loadFixtures();
+},2*60*1000);
 
 const matchOverlay=document.querySelector("#match-detail-overlay");
 const matchContent=document.querySelector("#match-detail-content");
