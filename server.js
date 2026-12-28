@@ -189,13 +189,25 @@ app.get("/api/scores/leagues", async (req, res) => {
 app.get("/api/scores/league/:id/:section", async (req, res) => {
   const id = String(req.params.id || "");
   const section = String(req.params.section || "");
-  if (!/^[a-zA-Z0-9_-]{1,80}$/.test(id) || !["fixtures","standings","results"].includes(section)) {
+  if (!/^\\d{1,12}$/.test(id) || !["fixtures","standings","results"].includes(section)) {
     return res.status(400).json({ error: "Invalid league request." });
   }
   try {
-    const ttl = section === "standings" ? 30 * 60 * 1000 : 10 * 60 * 1000;
-    res.json(await goalApiGet("/leagues/" + encodeURIComponent(id) + "/" + section, "league:" + id + ":" + section, ttl));
-  } catch (err) { res.status(err.status || 503).json({ error: err.message || "Could not load this league." }); }
+    if (section === "standings") {
+      const payload = await sportmonksGet("standings?include=participant;details;form&filters=standingLeagues:" + id + "&per_page=50", "sm:standings:" + id, 15 * 60 * 1000);
+      const data = (payload.data || []).map(row => ({ ...row, teamName: row.participant?.name || "Team", played: row.details?.find(x => /played/i.test(x.type?.name || ""))?.value ?? "", won: "", drawn: "", lost: "" }));
+      return res.json({ success: true, data, provider: "Sportmonks" });
+    }
+    const from = section === "results" ? new Date(Date.now() - 30 * 86400000) : new Date();
+    const to = section === "results" ? new Date() : new Date(Date.now() + 30 * 86400000);
+    const fmt = d => d.toISOString().slice(0, 10);
+    const payload = await sportmonksGet("fixtures/between/" + fmt(from) + "/" + fmt(to) + "?include=participants;league;state;scores&filters=fixtureLeagues:" + id + "&per_page=50", "sm:league:" + id + ":" + section, 5 * 60 * 1000);
+    const data = (payload.data || []).map(sportmonksFixtureToClient);
+    return res.json({ success: true, data, provider: "Sportmonks" });
+  } catch (err) {
+    console.error("Sportmonks league section failed", id, section, err.message);
+    res.status(err.status || 503).json({ error: err.message || "Could not load league data." });
+  }
 });
 
 app.get("/api/scores/match/:id", async (req, res) => {
