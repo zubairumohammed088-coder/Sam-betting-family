@@ -189,7 +189,7 @@ app.get("/api/scores/leagues", async (req, res) => {
 app.get("/api/scores/league/:id/:section", async (req, res) => {
   const id = String(req.params.id || "");
   const section = String(req.params.section || "");
-  if (!/^\\d{1,12}$/.test(id) || !["fixtures","standings","results"].includes(section)) {
+  if (!/^\d{1,12}$/.test(id) || !["fixtures","standings","results"].includes(section)) {
     return res.status(400).json({ error: "Invalid league request." });
   }
   try {
@@ -239,7 +239,7 @@ app.get("/api/scores/match/:id", async (req, res) => {
 
 app.get("/api/scores/fixtures", async (req, res) => {
   const date = String(req.query.date || new Date().toISOString().slice(0, 10));
-  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: "Date must be YYYY-MM-DD." });
+  if (!/^\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: "Date must be YYYY-MM-DD." });
   try {
     const payload = await sportmonksGet("fixtures/date/" + date + "?include=participants;league;state;scores&per_page=100", "sm:fixtures:" + date, 2 * 60 * 1000);
     const data = Array.isArray(payload.data) ? payload.data.map(sportmonksFixtureToClient) : [];
