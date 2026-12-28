@@ -108,31 +108,48 @@ app.get("/api/scores/provider-test", async (req, res) => {
     res.status(err.status || 503).json({ ok: false, provider: "Sportmonks", error: err.message });
   }
 });
+function sportmonksFixtureToClient(f) {
+  const participants = Array.isArray(f.participants) ? f.participants : [];
+  const home = participants.find(p => String(p.meta?.location || "").toLowerCase() === "home") || participants[0] || {};
+  const away = participants.find(p => String(p.meta?.location || "").toLowerCase() === "away") || participants[1] || {};
+  const scoreRows = Array.isArray(f.scores) ? f.scores : [];
+  const scoreFor = location => {
+    const row = scoreRows.find(x => String(x.description || "").toUpperCase() === "CURRENT" &&
+      String(x.score?.participant || "").toLowerCase() === location);
+    return row?.score?.goals ?? "";
+  };
+  const stateName = f.state?.name || f.state?.developer_name || "Scheduled";
+  const liveNames = ["INPLAY", "1ST HALF", "2ND HALF", "HALF TIME", "EXTRA TIME", "PENALTY"];
+  const status = liveNames.some(x => String(stateName).toUpperCase().includes(x)) ? "LIVE" : stateName;
+  return {
+    id: f.id,
+    fixtureId: f.id,
+    leagueName: f.league?.name || "Football",
+    league: f.league?.name || "Football",
+    homeTeamName: home.name || "Home",
+    awayTeamName: away.name || "Away",
+    homeTeamLogo: home.image_path || "",
+    awayTeamLogo: away.image_path || "",
+    homeTeamScore: scoreFor("home"),
+    awayTeamScore: scoreFor("away"),
+    matchStatus: status,
+    status,
+    kickoffUtc: f.starting_at || "",
+    matchTime: f.starting_at || "",
+    startingAt: f.starting_at || "",
+    sportmonks: f
+  };
+}
 app.get("/api/scores/live", async (req, res) => {
-  if (!process.env.GOAL_API_KEY) return res.status(503).json({ error: "Football data API key is not configured yet." });
   try {
-    const cached = goalApiCache.get("live");
-    if (cached && Date.now() - cached.savedAt < 60 * 1000) return res.json({ ...cached.payload, cached: true });
-    const upstream = await fetch("https://api.goal-api.com/v1/fixtures/live", {
-      headers: { Authorization: "Bearer " + process.env.GOAL_API_KEY, Accept: "application/json" },
-      signal: AbortSignal.timeout(15000)
-    });
-    const payload = await upstream.json();
-    if (!upstream.ok || payload.success === false) {
-      console.error("GOAL API live request failed", upstream.status, payload.error || payload.message || "unknown");
-      return res.status(503).json({ error: upstream.status === 401 ? "GOAL API rejected the key. Check the Render environment variable." : "Live football data is temporarily unavailable." });
-    }
-    const result = { success: true, data: Array.isArray(payload.data) ? payload.data : [], cached: false };
-    goalApiCache.set("live", { savedAt: Date.now(), payload: result });
-    res.json(result);
+    const payload = await sportmonksGet("livescores/inplay?include=participants;scores;state;league&per_page=100", "sm:live", 20 * 1000);
+    const data = Array.isArray(payload.data) ? payload.data.map(sportmonksFixtureToClient) : [];
+    res.json({ success: true, data, provider: "Sportmonks", cached: false });
   } catch (err) {
-    console.error("GOAL API live connection failed", err.message);
-    res.status(503).json({ error: "Could not reach the live football data provider." });
+    console.error("Sportmonks live request failed", err.message);
+    res.status(err.status || 503).json({ error: err.message || "Live football data is temporarily unavailable." });
   }
 });
-
-
-
 
 // Football league browser endpoints. Provider responses are passed through without inventing data.
 async function goalApiGet(pathname, cacheKey, ttlMs) {
@@ -157,8 +174,17 @@ app.get("/api/scores/countries", async (req, res) => {
   catch (err) { res.status(err.status || 503).json({ error: err.message || "Could not load countries." }); }
 });
 app.get("/api/scores/leagues", async (req, res) => {
-  try { res.json(await goalApiGet("/leagues", "leagues", 60 * 60 * 1000)); }
-  catch (err) { res.status(err.status || 503).json({ error: err.message || "Could not load leagues." }); }
+  try {
+    const payload = await sportmonksGet("my/leagues?per_page=50", "sm:my:leagues", 60 * 60 * 1000);
+    const data = (Array.isArray(payload.data) ? payload.data : []).map(l => ({
+      id: l.id, name: l.name, countryName: l.country?.name || "International",
+      country: l.country?.name || "International", image_path: l.image_path || ""
+    }));
+    res.json({ success: true, data, provider: "Sportmonks", cached: false });
+  } catch (err) {
+    console.error("Sportmonks leagues request failed", err.message);
+    res.status(err.status || 503).json({ error: err.message || "Could not load available leagues." });
+  }
 });
 app.get("/api/scores/league/:id/:section", async (req, res) => {
   const id = String(req.params.id || "");
@@ -200,27 +226,15 @@ app.get("/api/scores/match/:id", async (req, res) => {
 });
 
 app.get("/api/scores/fixtures", async (req, res) => {
-  if (!process.env.GOAL_API_KEY) return res.status(503).json({ error: "Football data API key is not configured yet." });
-  const date = String(req.query.date || new Date().toISOString().slice(0,10));
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: "Date must be YYYY-MM-DD." });
-  const cached = goalApiCache.get(date);
-  if (cached && Date.now() - cached.savedAt < 15 * 60 * 1000) return res.json({ ...cached.payload, cached: true });
+  const date = String(req.query.date || new Date().toISOString().slice(0, 10));
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date)) return res.status(400).json({ error: "Date must be YYYY-MM-DD." });
   try {
-    const upstream = await fetch("https://api.goal-api.com/v1/fixtures/date/" + encodeURIComponent(date), {
-      headers: { Authorization: "Bearer " + process.env.GOAL_API_KEY, Accept: "application/json" },
-      signal: AbortSignal.timeout(15000)
-    });
-    const payload = await upstream.json();
-    if (!upstream.ok || payload.success === false) {
-      console.error("GOAL API request failed", upstream.status, payload.error || payload.message || "unknown");
-      return res.status(upstream.status === 401 ? 502 : 503).json({ error: upstream.status === 401 ? "Football data API rejected the key. Check the GOAL_API_KEY setting." : "Football data is temporarily unavailable." });
-    }
-    const result = { success: true, data: Array.isArray(payload.data) ? payload.data : [], cached: false };
-    goalApiCache.set(date, { savedAt: Date.now(), payload: result });
-    res.json(result);
+    const payload = await sportmonksGet("fixtures/date/" + date + "?include=participants;league;state;scores&per_page=100", "sm:fixtures:" + date, 2 * 60 * 1000);
+    const data = Array.isArray(payload.data) ? payload.data.map(sportmonksFixtureToClient) : [];
+    res.json({ success: true, data, provider: "Sportmonks", cached: false });
   } catch (err) {
-    console.error("GOAL API connection failed", err.message);
-    res.status(503).json({ error: "Could not reach the football data provider. Please try again later." });
+    console.error("Sportmonks fixtures request failed", date, err.message);
+    res.status(err.status || 503).json({ error: err.message || "Football fixtures are temporarily unavailable." });
   }
 });
 
