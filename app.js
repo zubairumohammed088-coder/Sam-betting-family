@@ -137,7 +137,7 @@ async function loadLeagueSection(){
   const result=await response.json();if(!response.ok)throw new Error(result.error||"Could not load league data.");
   const rows=leagueArray(result.data);
   const body=selectedLeagueSection==="standings"?renderLeagueStandings(rows):renderLeagueFixtures(rows);
-  leagueDetailNode.innerHTML='<div class="league-detail-heading"><div><small>'+escapeScore(leagueCountry(selectedLeague))+'</small><h3>'+escapeScore(leagueName(selectedLeague))+'</h3></div><span>🏆</span></div>'+leagueSectionTabs()+body+'<p class="league-data-note">Competition data supplied by GOAL API'+(result.cached?' · cached':'')+'. Some competitions may not publish every data type.</p>';
+  leagueDetailNode.innerHTML='<div class="league-detail-heading"><div><small>'+escapeScore(leagueCountry(selectedLeague))+'</small><h3>'+escapeScore(leagueName(selectedLeague))+'</h3></div><span>🏆</span></div>'+leagueSectionTabs()+body+'<p class="league-data-note">Competition data supplied by Sportmonks'+(result.cached?' · cached':'')+'. Some competitions may not publish every data type.</p>';
   leagueDetailNode.querySelectorAll("[data-league-section]").forEach(button=>button.addEventListener("click",()=>{selectedLeagueSection=button.dataset.leagueSection;loadLeagueSection();}));
  }catch(error){
   leagueDetailNode.innerHTML='<div class="league-detail-heading"><div><small>'+escapeScore(leagueCountry(selectedLeague))+'</small><h3>'+escapeScore(leagueName(selectedLeague))+'</h3></div></div>'+leagueSectionTabs()+'<div class="league-empty-state">'+escapeScore(error.message)+'</div>';
@@ -325,7 +325,7 @@ function renderLineups(value,fixture){
     :renderLineupTeam(homeName,root.homeFormation,second,bench.filter(p=>teamOf(p)===ids[1]))+renderLineupTeam(awayName,root.awayFormation,first,bench.filter(p=>teamOf(p)===ids[0]));
   }
  }
- return '<div class="match-empty-state"><b>Confirmed lineups are not available for this match.</b><p>GOAL API has not supplied two identifiable team sheets for this fixture yet. We will not guess the players or split one team across both sides.</p></div>';
+ return '<div class="match-empty-state"><b>Confirmed lineups are not available for this match.</b><p>Sportmonks has not supplied two identifiable team sheets for this fixture yet. We will not guess the players or split one team across both sides.</p></div>';
 }
 function renderLineupTeam(name,formation,starters,subs){
  starters=Array.isArray(starters)?starters:[];subs=Array.isArray(subs)?subs:[];
