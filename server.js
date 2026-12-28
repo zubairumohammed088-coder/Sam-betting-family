@@ -81,7 +81,8 @@ async function sportmonksGet(endpoint, cacheKey, ttlMs = 60000) {
   const cached = sportmonksCache.get(cacheKey);
   if (cached && Date.now() - cached.savedAt < ttlMs) return cached.payload;
   if (!process.env.SPORTMONKS_API_TOKEN) throw Object.assign(new Error("Sportmonks API token is not configured."), { status: 503 });
-  const url = new URL("https://api.sportmonks.com/v3/football/" + endpoint);
+  const base = endpoint.startsWith("my/") ? "https://api.sportmonks.com/v3/" : "https://api.sportmonks.com/v3/football/";
+  const url = new URL(base + endpoint);
   url.searchParams.set("api_token", process.env.SPORTMONKS_API_TOKEN);
   const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000) });
   const body = await response.json().catch(() => ({}));
