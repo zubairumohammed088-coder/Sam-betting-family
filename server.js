@@ -95,11 +95,13 @@ async function sportmonksGet(endpoint, cacheKey, ttlMs = 60000) {
 }
 app.get("/api/scores/provider-test", async (req, res) => {
   try {
-    const [leagues, live] = await Promise.all([
-      sportmonksGet("my/leagues?per_page=5", "sm:test:leagues", 5 * 60 * 1000),
-      sportmonksGet("livescores/inplay?include=participants;scores;state&per_page=5", "sm:test:live", 30 * 1000)
+    const today = new Date().toISOString().slice(0, 10);
+    const [leagues, live, fixtures] = await Promise.all([
+      sportmonksGet("my/leagues?per_page=50", "sm:test:leagues", 5 * 60 * 1000),
+      sportmonksGet("livescores/inplay?include=participants;scores;state&per_page=5", "sm:test:live", 30 * 1000),
+      sportmonksGet("fixtures/date/" + today + "?include=participants;league;state;scores&per_page=10", "sm:test:fixtures:" + today, 2 * 60 * 1000)
     ]);
-    res.json({ ok: true, provider: "Sportmonks", leaguesReturned: Array.isArray(leagues.data) ? leagues.data.length : 0, liveFixturesReturned: Array.isArray(live.data) ? live.data.length : 0, leagueSample: (leagues.data || []).slice(0, 3).map(x => ({ id: x.id, name: x.name })), liveSample: (live.data || []).slice(0, 3).map(x => ({ id: x.id, name: x.name, state_id: x.state_id })) });
+    res.json({ ok: true, provider: "Sportmonks", testDate: today, leaguesReturned: Array.isArray(leagues.data) ? leagues.data.length : 0, liveFixturesReturned: Array.isArray(live.data) ? live.data.length : 0, fixturesTodayReturned: Array.isArray(fixtures.data) ? fixtures.data.length : 0, leagueSample: (leagues.data || []).slice(0, 12).map(x => ({ id: x.id, name: x.name })), fixtureSample: (fixtures.data || []).slice(0, 5).map(x => ({ id: x.id, name: x.name, starting_at: x.starting_at, state_id: x.state_id, league: x.league?.name, participants: (x.participants || []).map(p => p.name) })), liveSample: (live.data || []).slice(0, 3).map(x => ({ id: x.id, name: x.name, state_id: x.state_id })) });
   } catch (err) {
     res.status(err.status || 503).json({ ok: false, provider: "Sportmonks", error: err.message });
   }
