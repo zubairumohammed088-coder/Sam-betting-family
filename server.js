@@ -99,7 +99,7 @@ app.get("/api/scores/provider-test", async (req, res) => {
     const end = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
     const endDate = end.toISOString().slice(0, 10);
     const [leagues, live, fixtures] = await Promise.all([
-      sportmonksGet("my/leagues?include=country&per_page=100", "sm:test:leagues:country", 5 * 60 * 1000),
+      sportmonksGet("my/leagues?per_page=100", "sm:test:leagues:country", 5 * 60 * 1000),
       sportmonksGet("livescores/inplay?include=participants;scores;state&per_page=5", "sm:test:live", 30 * 1000),
       sportmonksGet("fixtures/between/" + startDate + "/" + endDate + "?include=participants;league;state;scores&per_page=50", "sm:test:fixtures:" + startDate + ":" + endDate, 2 * 60 * 1000)
     ]);
@@ -175,7 +175,7 @@ app.get("/api/scores/countries", async (req, res) => {
 });
 app.get("/api/scores/leagues", async (req, res) => {
   try {
-    const payload = await sportmonksGet("my/leagues?include=country&per_page=100", "sm:my:leagues:country", 60 * 60 * 1000);
+    const payload = await sportmonksGet("my/leagues?per_page=100", "sm:my:leagues:country", 60 * 60 * 1000);
     const data = (Array.isArray(payload.data) ? payload.data : []).map(l => ({
       id: l.id, name: l.name, countryName: l.country?.name || "International",
       country: l.country?.name || "International", image_path: l.image_path || ""
