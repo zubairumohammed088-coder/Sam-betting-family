@@ -76,6 +76,33 @@ function requireAdmin(req, res, next) {
 }
 app.get("/healthz", (req, res) => res.json({ ok: true, configured: missing.length === 0 }));
 const goalApiCache = new Map();
+const sportmonksCache = new Map();
+async function sportmonksGet(endpoint, cacheKey, ttlMs = 60000) {
+  const cached = sportmonksCache.get(cacheKey);
+  if (cached && Date.now() - cached.savedAt < ttlMs) return cached.payload;
+  if (!process.env.SPORTMONKS_API_TOKEN) throw Object.assign(new Error("Sportmonks API token is not configured."), { status: 503 });
+  const url = new URL("https://api.sportmonks.com/v3/football/" + endpoint);
+  url.searchParams.set("api_token", process.env.SPORTMONKS_API_TOKEN);
+  const response = await fetch(url, { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(20000) });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok || body.message === "Unauthenticated." || body.error) {
+    console.error("Sportmonks request failed", endpoint, response.status, body.message || body.error || "unknown");
+    throw Object.assign(new Error(response.status === 401 || response.status === 403 ? "Sportmonks rejected the API token or this plan does not include the requested data." : "Sportmonks data is temporarily unavailable."), { status: response.status === 404 ? 404 : 503 });
+  }
+  sportmonksCache.set(cacheKey, { savedAt: Date.now(), payload: body });
+  return body;
+}
+app.get("/api/scores/provider-test", async (req, res) => {
+  try {
+    const [leagues, live] = await Promise.all([
+      sportmonksGet("my/leagues?per_page=5", "sm:test:leagues", 5 * 60 * 1000),
+      sportmonksGet("livescores/inplay?include=participants;scores;state&per_page=5", "sm:test:live", 30 * 1000)
+    ]);
+    res.json({ ok: true, provider: "Sportmonks", leaguesReturned: Array.isArray(leagues.data) ? leagues.data.length : 0, liveFixturesReturned: Array.isArray(live.data) ? live.data.length : 0, leagueSample: (leagues.data || []).slice(0, 3).map(x => ({ id: x.id, name: x.name })), liveSample: (live.data || []).slice(0, 3).map(x => ({ id: x.id, name: x.name, state_id: x.state_id })) });
+  } catch (err) {
+    res.status(err.status || 503).json({ ok: false, provider: "Sportmonks", error: err.message });
+  }
+});
 app.get("/api/scores/live", async (req, res) => {
   if (!process.env.GOAL_API_KEY) return res.status(503).json({ error: "Football data API key is not configured yet." });
   try {
